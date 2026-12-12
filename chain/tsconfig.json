@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "CommonJS",
     "strict": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
