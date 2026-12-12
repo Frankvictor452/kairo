@@ -1,6 +1,6 @@
 # Deployment plan
 
-Phase 2 includes Sepolia-only deployment and explorer verification commands. No deployment is recorded.
+Phase 2 includes Sepolia-only deployment and explorer verification commands. The [verified Sepolia engine](https://sepolia.etherscan.io/address/0xa11A479F973DDd1CadDfEdE90DD3333Ba00995AE#code) is recorded in apps/web/src/chain/sepolia.json. Do not redeploy to run validation.
 
 ## Frontend
 
@@ -30,6 +30,10 @@ In managed Codex Cloud, use the workspace Vault and bind the full endpoint to SE
 
 The dispatch workflow defaults to checking secret presence. After review and merge to main, select preflight to estimate using only the endpoint and address. The deploy operation is a separate manual broadcast and must wait for approval. Restrict access to the deployment workflow. Never retry blindly after a timeout. The 20% gas buffer times the quoted maximum fee per gas is a budget ceiling for that quote. A later deployment refreshes the quote.
 
-After deployment and separate test approval, use a private shell with SEPOLIA_RPC_URL, CRE_ADDRESS and a fresh funded SEPOLIA_PLAYER_KEY. Do not load the deployer key. Run `CRE_APPROVAL=test-sepolia npm run test:sepolia -w chain` once. This test spends test ETH on registration, starting a run and an encrypted crossing. It checks exact runtime code and protocol ID, owner health decryption, on-chain ACLs and a specific SDK authorization rejection for an ephemeral second signer. The rejection can occur in the SDK before reaching the relayer. No plaintext result is logged. A timeout or unrelated error fails the check. Reconcile submitted transactions before starting over with a fresh player.
+## Phase 2B validation
 
-The installed SDK is deprecated. Matching configuration does not prove the hosted service still accepts its requests. The [official authentication guide](https://docs.zama.org/protocol/sdk/guides/relayer-api-keys.md) currently lists Sepolia as open without a Zama API key. The Alchemy key is separate. No live transaction or relayer result is recorded here.
+The KAIRO Phase 2B workflow uses only SEPOLIA_RPC_URL and a separate funded SEPOLIA_PLAYER_KEY. Its default preflight checks identity, runtime, ABI, network and SDK proof generation and quotes registration without signing a transaction. The test reads the pinned address from its implementation and checks it against the frontend record. It rejects an already registered player or pending nonce.
+
+Only select play with explicit authorization for a new run. Three sequential zero-value transactions reserve the full buffered gas limit times the maximum fee per gas before signing. The running ceiling is the smaller of the initial balance and 0.001 Sepolia ETH. Unused gas never replenishes it. Quotes for later calls depend on earlier state. An interruption or failed check can therefore leave a partial run. Do not rerun to diagnose a decryption failure. Reconcile receipts and perform read-only checks first.
+
+The installed SDK is deprecated. The [official authentication guide](https://docs.zama.org/protocol/sdk/guides/relayer-api-keys.md) lists Sepolia as open without a Zama API key. Keep RPC credentials private.
