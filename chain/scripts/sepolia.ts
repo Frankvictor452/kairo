@@ -49,7 +49,44 @@ async function main() {
       throw new Error("Missing Zama dependency");
   const artifact = await artifacts.readArtifact(name);
   let address: string;
-  if (mode === "deploy") {
+  if (mode === "preflight" || mode === "deploy") {
+    const from = ethers.getAddress(required("SEPOLIA_DEPLOYER_ADDRESS"));
+    if (from === ethers.ZeroAddress) throw new Error("Invalid deployer");
+    const [balance, estimate, fees, block] = await Promise.all([
+      provider.getBalance(from, "pending"),
+      provider.estimateGas({ from, data: artifact.bytecode }),
+      provider.getFeeData(),
+      provider.getBlockNumber(),
+    ]);
+    const gasLimit = (estimate * 120n + 99n) / 100n;
+    const { maxFeePerGas, maxPriorityFeePerGas } = fees;
+    if (!maxFeePerGas || maxPriorityFeePerGas === null)
+      throw new Error("No EIP-1559 quote");
+    const budget = gasLimit * maxFeePerGas;
+    console.log(
+      "Sepolia block",
+      block,
+      "balance ETH",
+      ethers.formatEther(balance),
+    );
+    console.log(
+      "Estimated deployment gas",
+      estimate.toString(),
+      "limit",
+      gasLimit.toString(),
+    );
+    console.log(
+      "Maximum deployment ETH at quoted fee cap",
+      ethers.formatEther(budget),
+    );
+    if (balance < budget) {
+      console.error("Insufficient test ETH for quoted cap.");
+      throw new Error("Underfunded");
+    }
+    if (mode === "preflight") return;
+    if (process.env.CRE_APPROVAL !== "deploy-sepolia")
+      throw new Error("Deployment approval required");
+
     // No signer in Hardhat config or in the verification path.
     const signer = new ethers.Wallet(
       required("SEPOLIA_DEPLOYER_KEY"),
@@ -64,7 +101,11 @@ async function main() {
       artifact.bytecode,
       signer,
     );
-    const instance = await factory.deploy();
+    const instance = await factory.deploy({
+      gasLimit,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+    });
     const tx = instance.deploymentTransaction();
     if (!tx) throw new Error("Missing deployment transaction");
     console.log("Submitted deployment", tx.hash);

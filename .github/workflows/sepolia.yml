@@ -1,0 +1,95 @@
+name: KAIRO Sepolia
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Choose check first. Deploy spends Sepolia ETH.
+        required: true
+        type: choice
+        default: check
+        options: [check, preflight, deploy, verify]
+      address:
+        description: Public engine address for verify only
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kairo-sepolia
+  cancel-in-progress: false
+
+jobs:
+  sepolia:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Frankvictor452/kairo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check required settings without printing values
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL != '' }}
+          SEPOLIA_DEPLOYER_ADDRESS: ${{ secrets.SEPOLIA_DEPLOYER_ADDRESS != '' }}
+          SEPOLIA_DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY != '' }}
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY != '' }}
+          MODE: ${{ inputs.operation }}
+          ADDRESS: ${{ inputs.address }}
+        run: |
+          names=(SEPOLIA_RPC_URL)
+          if [[ "$MODE" != verify ]]; then
+            names+=(SEPOLIA_DEPLOYER_ADDRESS)
+          fi
+          if [[ "$MODE" == check || "$MODE" == deploy ]]; then
+            names+=(SEPOLIA_DEPLOYER_KEY)
+          fi
+          if [[ "$MODE" == check || "$MODE" == verify ]]; then
+            names+=(ETHERSCAN_API_KEY)
+          fi
+          missing=0
+          for name in "${names[@]}"; do
+            if [[ "${!name}" != true ]]; then
+              echo "::error::Missing $name"
+              missing=1
+            fi
+          done
+          if [[ "$MODE" == verify && ! "$ADDRESS" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Enter the public engine address"
+            exit 1
+          fi
+          exit "$missing"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: inputs.operation != 'check'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: inputs.operation != 'check'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install and test before connecting to Sepolia
+        if: inputs.operation != 'check'
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Read balance and estimate deployment without a signing key
+        if: inputs.operation == 'preflight'
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          SEPOLIA_DEPLOYER_ADDRESS: ${{ secrets.SEPOLIA_DEPLOYER_ADDRESS }}
+        run: npm run preflight:sepolia -w chain
+      - name: Deploy engine
+        if: inputs.operation == 'deploy'
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          SEPOLIA_DEPLOYER_ADDRESS: ${{ secrets.SEPOLIA_DEPLOYER_ADDRESS }}
+          CRE_APPROVAL: deploy-sepolia
+          SEPOLIA_DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
+        run: npm run deploy:sepolia -w chain
+      - name: Verify existing engine
+        if: inputs.operation == 'verify'
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          CRE_ADDRESS: ${{ inputs.address }}
+        run: npm run verify:sepolia -w chain
