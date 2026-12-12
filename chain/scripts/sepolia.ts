@@ -1,3 +1,4 @@
+import { checkBudget } from "./budget";
 import { artifacts, ethers, network } from "hardhat";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -83,7 +84,13 @@ async function main() {
       console.error("Insufficient test ETH for quoted cap.");
       throw new Error("Underfunded");
     }
+    checkBudget(gasLimit, maxFeePerGas, maxPriorityFeePerGas, balance);
     if (mode === "preflight") return;
+    if (
+      process.env.GITHUB_RUN_ATTEMPT &&
+      process.env.GITHUB_RUN_ATTEMPT !== "1"
+    )
+      throw new Error("Reconcile previous run before deployment");
     if (process.env.CRE_APPROVAL !== "deploy-sepolia")
       throw new Error("Deployment approval required");
 
@@ -96,12 +103,25 @@ async function main() {
       signer.address !== ethers.getAddress(required("SEPOLIA_DEPLOYER_ADDRESS"))
     )
       throw new Error("Unexpected signer");
+    console.log(
+      "Signer matches configured deployer. Adjusted fee ceiling within 0.01 ETH.",
+    );
+    const nonce = await provider.getTransactionCount(from, "latest");
+    if (nonce !== (await provider.getTransactionCount(from, "pending")))
+      throw new Error("Pending transaction");
+    const predicted = ethers.getCreateAddress({ from, nonce });
+    if ((await provider.getCode(predicted)) !== "0x")
+      throw new Error("Address occupied");
     const factory = new ethers.ContractFactory(
       artifact.abi,
       artifact.bytecode,
       signer,
     );
     const instance = await factory.deploy({
+      nonce,
+      chainId: 11155111n,
+      type: 2,
+      value: 0n,
       gasLimit,
       maxFeePerGas,
       maxPriorityFeePerGas,
@@ -112,7 +132,18 @@ async function main() {
     const receipt = await tx.wait(2);
     if (receipt?.status !== 1) throw new Error("Unconfirmed deployment");
     address = await instance.getAddress();
+    if (address !== predicted || receipt.contractAddress !== address)
+      throw new Error("Address mismatch");
     console.log("Mined at", address);
+    console.log(
+      "Deployment block",
+      receipt.blockNumber,
+      "gas used",
+      receipt.gasUsed.toString(),
+      "fee wei",
+      receipt.fee.toString(),
+    );
+    console.log("Remaining wei", (await provider.getBalance(from)).toString());
   } else if (mode === "verify") {
     address = ethers.getAddress(required("CRE_ADDRESS"));
   } else throw new Error("Missing mode");
