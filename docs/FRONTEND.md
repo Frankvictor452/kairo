@@ -1,14 +1,14 @@
 # Tutorial contract integration
 
-This is a client implementation reference. No browser gameplay is included. Use [Phase 2B](PHASE_2B.md) and Phase 2C for the actual test coverage and timing.
+This is a client implementation reference. No browser gameplay is included. Use [Phase 2B](PHASE_2B.md) and [Phase 2C](PHASE_2C.md) for the actual test coverage and timing.
 
 ## Identity and startup
 
-Import the ABI and deployment record from `apps/web/src/chain/ConfidentialRelicEngine.abi.json` and `apps/web/src/chain/sepolia.json`. Use Wagmi for wallet connection and Viem for calls and receipts. Do not bundle Hardhat, the Node SDK, private keys or a server API token. Check chain 11155111, the deployed address, the Keccak-256 of eth_getCode against runtimeHash, confidentialProtocolId() = 10001 and LEVEL_LIMIT() = 500 before enabling writes.
+Import the ABI and deployment record from `apps/web/src/chain/ConfidentialRelicEngine.abi.json` and `apps/web/src/chain/sepolia.json`. The pinned engine is [0xa11A479F973DDd1CadDfEdE90DD3333Ba00995AE](https://sepolia.etherscan.io/address/0xa11A479F973DDd1CadDfEdE90DD3333Ba00995AE#code). Use Wagmi for wallet connection and Viem for calls and receipts. Do not bundle Hardhat, the Node SDK, private keys or a server API token. Check chain 11155111, the deployed address, the Keccak-256 of eth_getCode against runtimeHash, confidentialProtocolId() = 10001 and LEVEL_LIMIT() = 500 before enabling writes.
 
 Call both views with the connected address as the account. A default eth_call sender can silently return an empty profile.
 
-- `status() → (uint64 nonce, uint8 runs, uint8 room)`. Runs counts attempts, including the current one. MAX_RUNS() returns 3. The room is the next permitted interaction, not proof of a win.
+- `status() → (uint64 nonce, uint8 runs, uint8 room)`. The runs field counts attempts, including the current one. MAX_RUNS() returns 3. The room is the next permitted interaction, not proof of a win.
 - `report() → (bytes32 health, bytes32 experience, bytes32 recovered, bytes32 nextLevel, bytes32 signal, bytes32 carrying)`. These are handles for euint8, euint16, euint16, euint16, euint8 and ebool respectively. A zero handle is unavailable. An authorized decrypted zero is meaningful.
 
 ## Call sequence
@@ -18,7 +18,7 @@ Use n from status immediately before submission. The example nonce column is for
 | From → to                  | ABI signature                      | First n | Inputs and confirmation                                                                                                                                                       |
 | -------------------------- | ---------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unregistered 0 → Village 1 | register()                         | —       | Call only for room 0. Check the initial profile. Registration leaves n at 0.                                                                                                  |
-| Village 1 → Crossing 2     | startRun(uint64)                   | 0       | Check attempts and decrypted eligibility indicators before starting. Never use this to reconnect. A new attempt retains the original encrypted layout.                        |
+| Village 1 → Crossing 2     | startRun(uint64)                   | 0       | Check runs < 3, recovered = 0 and nextLevel = 1 before starting. Never use this to reconnect. A new attempt retains the original encrypted layout.                            |
 | Crossing 2 → Guardian 3    | crossTrap(uint64,bytes32,bytes)    | 1       | Encrypt a marked path 0–3. Decrypt personal health after confirmation.                                                                                                        |
 | Guardian 3 → West 4        | faceGuardian(uint64,bytes32,bytes) | 2       | Encrypt a rune 0–3. Health stays unchanged on success or drops by one on evasion. Never query the weakness.                                                                   |
 | West 4 → East 5            | moveAndScan(uint64,uint8)          | 3       | Pass public destination 5. Read and decrypt the West signal before leaving East.                                                                                              |
@@ -32,9 +32,9 @@ There is no separate movement, inventory-transfer or claim transaction. Recovere
 
 1. In a client-only module load the official web SDK. With the pinned 0.4.1 API, initialize WASM using initSDK() and createInstance with SepoliaConfig and the connected EIP-1193 provider. The Node runner is the live reference. The web package needs independent testing and the pinned SDK is deprecated.
 2. For every private action use a fresh `sdk.createEncryptedInput(engine, account).add8(choice).encrypt()`. Pass n, handles[0] as externalEuint8 (ABI bytes32) and inputProof (ABI bytes). Convert byte arrays to 0x-prefixed hex with Viem toHex. Never serialize plaintext choices into calldata, URLs, logs or analytics. Reject out-of-range choices locally. Valid proofs alone do not imply legal gameplay.
-3. Use sdk.generateKeypair() in volatile memory. Create a scoped request with sdk.createEIP712(publicKey, [engine], startTimestamp, 1). Use Unix seconds, allow a small clock skew and request one day. Verify the SDK's gateway domain and verifying contract. The gateway ID is 10901 while wallet transactions stay on Sepolia. Sign only the returned UserDecryptRequestVerification message and its domain. This signature costs no gas.
+3. Use sdk.generateKeypair() in volatile memory. Create a scoped request with sdk.createEIP712(publicKey, [engine], startTimestamp, 1). Use Unix seconds, allow a small clock skew and request one day. Verify the SDK's gateway domain and verifying contract. For SDK 0.4.1 verify domain name Decryption, version 1, host chain 11155111 and verifying contract 0x5D8BD78e2ea6bbE41f26dFe9fdaEAa349e077478. The gateway ID 10901 is separate. Do not switch the wallet to the gateway. Sign only the returned UserDecryptRequestVerification message and its domain. This signature costs no gas.
 4. Call sdk.userDecrypt(pairs, privateKey, publicKey, signature, [engine], account, startTimestamp, 1). Here privateKey is the ephemeral SDK key. Wallet keys stay inside the wallet. Build pairs only from required report fields as { handle, contractAddress: engine }. Read results by handle. Unsigned integers are bigint and carrying is boolean. Never request public decryption, source handles or another player's data.
-5. Reuse authorization only within its account, deployment and expiry scope. Clear ephemeral keys, clues and plaintext on account or chain change. Keep only public UI state in Zustand. Treat previously disclosed results as permanently known to the recipient.
+5. Reuse authorization only within its account, deployment and expiry scope. Clear ephemeral keys, clues and plaintext on account or chain change. Keep only public UI state in Zustand. Treat previously disclosed results as permanently known to the recipient. Before requesting a handle, verify the wallet’s persistent ACL grant and reject public outputs. Display decrypted results only in the active private session.
 
 ## Scanner puzzle
 
@@ -49,3 +49,17 @@ Only the latest handle is in report. Keep a confirmed West transaction hash for 
 - Show wallet pending, broadcast, confirming, decrypting and settled states. Wait for a successful receipt and at least two confirmations. Check status and handles at the confirmed block. Reconcile replaced transactions and reorgs by hash, canonical receipt and state. A timeout or failed decryption is never permission to resubmit a write.
 - WrongStep means refetch room and nonce. InvalidInput requires a fresh proof after confirming no state change. RunLimit blocks further starts. Stop on wrong chain, unsupported deployment or unexpected bytecode. On expired authorization renew only the decryption signature. Investigate ACL denials without falling back to public decryption.
 - Test physical iOS Safari, Android Chrome and wallet webviews. Check WASM loading, memory, worker support, CSP, CORS and cross-origin isolation for threaded builds. Test wallet deep links and reconnection with those headers. Pause input in portrait or on backgrounding, preserve the pending transaction reference and refresh state on return. Keep animation independent of network waits. Runner timings are not mobile frame or signature latency.
+
+## Measured wait times
+
+[Live receipts and timing definitions](PHASE_2C.md) cover one Node run. Use separate pending states for these intervals. Keep the first signal available until the second reading has been decrypted. Never use fixed delays to advance a room.
+
+| Action     | Encryption and proof (s) | Two confirmations (s) | Authorized read (s) |
+| ---------- | -----------------------: | --------------------: | ------------------: |
+| Guardian   |                    8.667 |                24.669 |               2.886 |
+| West       |                        — |                32.732 |               2.929 |
+| East       |                        — |                20.608 |               2.423 |
+| Collection |                    8.530 |                20.630 |               2.554 |
+| Extraction |                        — |                24.611 |               3.173 |
+
+Initial profile decryption took 3.173 s in this session. Phase 2B did not instrument separate transaction and decryption latencies. Browser WASM startup, human approvals, device throttling and reconnect time must be measured separately.

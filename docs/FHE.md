@@ -1,6 +1,6 @@
 # Confidential Relic Engine
 
-The Solidity implementation lives in chain/contracts/ConfidentialRelicEngine.sol. It uses the official FHEVM library. See [Phase 2B](PHASE_2B.md) for the live Sepolia receipts and precise scope of validation.
+The Solidity implementation lives in chain/contracts/ConfidentialRelicEngine.sol. It uses the official FHEVM library. See [Phase 2B](PHASE_2B.md) and [Phase 2C](PHASE_2C.md) for the live Sepolia receipts and precise scope of validation.
 
 ## State and permissions
 
