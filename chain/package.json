@@ -8,6 +8,7 @@
     "verify:sepolia": "CRE_MODE=verify hardhat run scripts/sepolia.ts --network sepolia",
     "preflight:sepolia": "CRE_MODE=preflight hardhat run scripts/sepolia.ts --network sepolia",
     "test:sepolia": "hardhat run scripts/live.ts --network sepolia",
+    "recover:sepolia": "hardhat run scripts/recovery.ts --network sepolia",
     "estimate:local": "hardhat run scripts/estimate.ts --network hardhat"
   },
   "dependencies": {

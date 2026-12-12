@@ -1,0 +1,39 @@
+name: KAIRO Phase 2C
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Validate settings only or spend at most 0.001 Sepolia ETH on five recovery calls
+        required: true
+        type: choice
+        default: preflight
+        options: [preflight, recover]
+
+permissions:
+  contents: read
+concurrency:
+  group: kairo-sepolia
+  cancel-in-progress: false
+jobs:
+  validation:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Frankvictor452/kairo' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci && npm run typecheck && npm test
+      - name: Validate pinned engine and player
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          SEPOLIA_PLAYER_KEY: ${{ secrets.SEPOLIA_PLAYER_KEY }}
+          CRE_APPROVAL: ${{ inputs.operation == 'recover' && 'recover-sepolia' || 'preflight' }}
+        run: |
+          test -n "$SEPOLIA_RPC_URL" || { echo "Missing SEPOLIA_RPC_URL"; exit 1; }
+          test -n "$SEPOLIA_PLAYER_KEY" || { echo "Missing SEPOLIA_PLAYER_KEY"; exit 1; }
+          npm run recover:sepolia -w chain
