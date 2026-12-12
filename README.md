@@ -4,7 +4,7 @@
 
 A mobile-first 3D adventure in development for the Zama Developer Program Mainnet Season 5 bounty. The target network is Ethereum Sepolia.
 
-Phase 1 provides a landscape title screen, public catalog validation and an abstract Solidity configuration base. Zero playable levels. No wallet connection, encrypted gameplay, deployment or recovery transactions.
+Phase 2 adds the Confidential Relic Engine for the first tutorial. Run `npm test -w chain` for the local mock demonstration. The success test solves the shrine puzzle from authorized feedback and extracts once. The frontend remains a landscape title screen with no wallet or playable levels. Sepolia deployment and live FHE verification remain pending.
 
 ## Local setup
 

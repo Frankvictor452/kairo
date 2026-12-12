@@ -1,24 +1,38 @@
-# Confidential gameplay design
+# Confidential Relic Engine
 
-This is a protocol proposal. KairoBase inherits ZamaEthereumConfig only. No encrypted action exists yet.
+The Solidity implementation lives in chain/contracts/ConfidentialRelicEngine.sol. It uses the official FHEVM library. Only the Hardhat mock has run. No live encryption or decryption is attested here.
 
-## Trust boundary
+## State and permissions
 
-Assume every player controls their client and reads storage, calldata, events and network traffic. Public information includes account, transaction timing, gas, contract version, ciphertext handles and public geometry. Keep level progress private by using a common action interface, opaque run IDs and content downloads that do not encode unlocked status. Public assets may be inspected by anyone.
+| Value                                      | Representation              | Persistent access             |
+| ------------------------------------------ | --------------------------- | ----------------------------- |
+| Relic, trapped path, guardian rune         | Three bounded euint8 values | Engine only                   |
+| Attempt eligibility                        | ebool                       | Engine only                   |
+| Health and latest signal                   | euint8                      | Engine and originating wallet |
+| Experience, recovered count and next level | euint16                     | Engine and originating wallet |
+| Provisional inventory                      | ebool                       | Engine and originating wallet |
+| Registration, room, attempts and sequence  | Public metadata             | Anyone observing the chain    |
 
-| Value                                          | Proposed representation              | Allowed recipients                   |
-| ---------------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Relic slot, trap pattern, guardian weakness    | euint16 per run                      | Contract only                        |
-| Room, attempts, cargo, health, statistics      | encrypted bounded integers or flags  | Contract only                        |
-| Inventory and completed levels                 | encrypted flags in fixed-size pages  | Contract only                        |
-| Current clue, action receipt, personal summary | separate minimized encrypted outputs | Contract and originating player only |
+Wallet registration initializes a private profile. The address and the fact of registration are public. Each wallet has one tutorial inventory slot. Its permanent recovery count also represents ownership of relic 1. The level limit is 500. Only tutorial progression from 1 to 2 is implemented. Future levels need bounded encrypted ownership pages and cost review before expansion.
 
-## Proposed execution
+The engine calls FHE.allowThis on every persisted ciphertext. Only report fields receive FHE.allow for msg.sender. Registration derives zero from a fresh random ciphertext to avoid identical initial handles across accounts. No user receives source-handle permissions, public decryption or an arbitrary handle authorization function. The zero signal handle before a scan means unavailable. Never request decryption of that sentinel.
 
-1. Bind each run to sender, rules revision and monotonically increasing nonce. Prevent parallel rerolls. Generate hidden choices inside the contract using FHE.randEuint16 with a power-of-two upper bound, for example eight valid slots. Never use block data, frontend seeds or plaintext generation. Restrict templates to valid combinations.
-2. Encrypt sensitive action arguments with the official SDK for the chain, contract and caller. Verify external inputs using FHE.fromExternal and the supplied proof. Check sender, run and sequence separately. A valid proof does not establish legal gameplay.
-3. Combine encrypted range, adjacency, budget, puzzle and encounter checks with FHE.and and FHE.eq. Use FHE.select for updates, including no-op outcomes. Never branch, index arrays, emit different events or vary call counts on secret values. Charge bounded attempts for guesses. Clamp arithmetic before wraparound.
-4. Grant FHE.allowThis to every persisted result after each update. Never grant player access to source handles. Derive fresh, narrow output handles and grant FHE.allow only to the run owner. No public decryption. Use scoped, expiring wallet authorization for SDK user decryption. Render only intentional feedback transiently. Treat disclosed information as permanently known.
-5. Require valid cargo, exit, eligibility and unused recovery in one atomic encrypted update. Clear carried state and advance progression once. Keep the same public receipt shape on failure. Reconcile after finality.
+## Action protocol
 
-Avoid a public level index leaking progression. Benchmark fixed-work page selection and updates against Sepolia limits before expanding the catalog. Do not promise 500-level on-chain throughput. Test inference from repeated queries, cross-run correlation and timing. Stop integration if the SDK, ACL or chain configuration cannot be verified.
+Read status as the wallet. Send its current nonce with each step. For crossTrap, faceGuardian and collect, encrypt a fresh 8-bit choice for the engine address, chain and wallet. Submit the handle and nonempty proof. FHE.fromExternal verifies the input. Consumed handles cannot be reused, including across actions. Proofs authorize encrypted input, while the wallet transaction binds the operation and sequence. Use distinct handles even if a proof covers multiple inputs.
+
+Public room and sequence failures revert. Invalid encrypted choices follow the ordinary transition and disqualify the attempt or miss the relic. No secret controls an EVM branch, event, revert, array index or transaction count. Read report after finality and use scoped, expiring SDK user decryption for authorized outputs. Do not cache plaintext results in shared state. No browser adapter ships here.
+
+## Tutorial computation
+
+On the first start only, FHE.randEuint8 samples the shrine from eight possibilities and both hazards independently from four. These power-of-two ranges cover the complete geometry. The layout is fixed for the wallet across all three attempts. An already rewarded player can still send the same public itinerary, but encrypted eligibility disables further progress.
+
+The two probes calculate max(slot, anchor) minus min(slot, anchor) without unsigned underflow. Subtract the distance capped at three from three, then select zero if ineligible. Only the resulting band is shared. A player can deduce the correct shrine by combining clues. A successful guess or damage observation also reveals information about a choice. This is intentional puzzle disclosure. No coordinate or weakness is returned directly. Old authorized handles remain readable and deleting the current reference cannot revoke knowledge.
+
+Extraction requires provisional cargo and no previous recovery. Conditional selects update all three progression fields together. Replaying a completed itinerary cannot pay twice. Scores are bounded by 100 and damage by two. No transferable token or financial reward exists.
+
+## References checked
+
+- Zama Solidity v0.11 [randomness](https://docs.zama.org/protocol/solidity-guides/v0.11/smart-contract/operations/random.md), [operations](https://docs.zama.org/protocol/solidity-guides/v0.11/smart-contract/operations.md), [conditional selection](https://docs.zama.org/protocol/solidity-guides/v0.11/smart-contract/logics/conditions.md) and [ACL](https://docs.zama.org/protocol/solidity-guides/v0.11/smart-contract/acl.md)
+- [Official Hardhat example](https://github.com/zama-ai/fhevm-hardhat-template) and the installed plugin 0.4.2 types and README
+- [Sepolia addresses](https://docs.zama.org/protocol/solidity-guides/v0.11/smart-contract/configure/contract_addresses.md) and installed @fhevm/solidity 0.11.1 ZamaConfig.sol
