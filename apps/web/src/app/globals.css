@@ -1,0 +1,66 @@
+:root {
+  --night: #0a0a0a;
+  --gold: #ffc400;
+  --panel: #1a1a1a;
+  --line: #2b2b2b;
+  --text: #f5f5f0;
+  --muted: #a3a3a3;
+}
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--text);
+  font:
+    600 clamp(1rem, 2.5vw, 1.65rem) Rajdhani,
+    sans-serif;
+}
+main {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  text-align: center;
+  min-height: 100svh;
+}
+section {
+  padding: 1rem;
+}
+svg,
+h2 {
+  color: var(--gold);
+}
+svg {
+  height: min(14svh, 72px);
+}
+h1,
+h2 {
+  font-family: Orbitron, sans-serif;
+  font-weight: 900;
+  margin: 0;
+}
+h1 {
+  font-size: min(14vw, 25svh);
+  letter-spacing: 0.13em;
+  padding-left: 0.13em;
+}
+p {
+  margin: 0.3em 0;
+  letter-spacing: 0.05em;
+}
+footer {
+  padding: 1rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 0.875rem;
+  letter-spacing: 0.15em;
+}
+section + section {
+  display: none;
+}
+@media (orientation: portrait) {
+  section:first-child {
+    display: none;
+  }
+  section + section {
+    display: block;
+  }
+}

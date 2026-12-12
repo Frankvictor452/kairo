@@ -1,0 +1,22 @@
+# Security review
+
+Treat the frontend, RPC, relayer responses and all external inputs as untrusted. Validate chain ID, deployed bytecode, target address and ABI before requesting signatures. Show scope and expiry. Never request seed phrases or private keys. Never persist authorization material in browser storage.
+
+- Reject stale nonces, replayed proofs, invalid ownership, expired sessions and duplicate extractions. Test malicious direct contract calls with no UI.
+- Limit repeated guesses and resets. A wallet is not proof of unique identity. Do not reuse shared secret layouts across accounts.
+- Compare observable traces for success and failure. Inspect logs, analytics, source maps, network requests, cache keys, scene graphs and error reporting. Exclude confidential material even in development.
+- Check access after every handle replacement. Test an unrelated account, former account, wrong chain and unauthorized contract. Never rely on Solidity private visibility for secrecy.
+- Keep private RPC URLs in protected process settings. Public Next variables are bundled. Ignore local environment files, review staged diffs and revoke exposed credentials immediately.
+
+Before deployment, review npm advisories, compiler settings, protocol support and dependency licenses. Resolve or document risk acceptance for every high finding. On suspected disclosure halt affected runs, preserve sanitized evidence, rotate exposed credentials and invalidate compromised layouts. Previous disclosures cannot be undone.
+
+## Phase 1 development dependency review
+
+These paths belong to the Hardhat test toolchain. Keep test patterns, working directories and patches under developer control. Never run untrusted checkouts with secrets available.
+
+- Mocha used glob 10.5.0 and minimatch 9.0.9. Malicious patterns could exhaust resources or bypass ignore rules, and cancelled searches could continue. Scoped overrides use glob 14.0.9 in the lockfile and minimatch 11.0.12.
+- Mocha used diff 7.0.0. Malformed patches could cause denial of service during parsing or application. The reporter creates patches. Pin diff 8.0.3 for Mocha.
+- Hardhat's Sentry dependency used cookie 0.4.2. Unsafe serialization of attacker-controlled cookie fields could alter headers. No application cookie writer uses this path. Pin cookie 0.7.2 for Sentry.
+- Hardhat pulls elliptic 6.6.1 through the ethers v5 signing stack. See [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84). No patched version is identified. Restrict this toolchain to disposable local accounts. Before live signing, verify an upstream replacement compatible with Zama or use an isolated signer.
+
+The overrides cross upstream version ranges. Recheck Mocha discovery, watch patterns, assertion diffs, cookie parsing and Hardhat tests after lockfile changes. Remove overrides when upstream dependencies include fixes.

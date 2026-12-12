@@ -1,2 +1,27 @@
-# kairo
-A confidential 3D adventure game powered by Zama FHE.
+# KAIRO
+
+**500 stolen relics. One promise.**
+
+A mobile-first 3D adventure in development for the Zama Developer Program Mainnet Season 5 bounty. The target network is Ethereum Sepolia.
+
+Phase 1 provides a landscape title screen, public catalog validation and an abstract Solidity configuration base. Zero playable levels. No wallet connection, encrypted gameplay, deployment or recovery transactions.
+
+## Local setup
+
+Use Node 24 and npm 11. From the repository root run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000 in landscape. No environment variables or wallet required. First contract compilation needs access to Solidity compiler downloads. See [testing](docs/TESTING.md) for checks and [deployment](docs/DEPLOYMENT.md) for configuration.
+
+## Project map
+
+- apps/web/src/app holds the Next.js shell and local fonts. apps/web/src/game holds the public catalog. Future scene, input, state and chain adapters live alongside it.
+- chain/contracts and chain/test use Hardhat with a separate CommonJS TypeScript configuration. Browser code must never import Hardhat.
+- [Product](docs/PRODUCT.md) · [Gameplay](docs/GAMEPLAY.md) · [Design](docs/DESIGN.md) · [Levels](docs/LEVELS.md)
+- [FHE design](docs/FHE.md) · [Security](docs/SECURITY.md) · [Roadmap](docs/TASKS.md) · [Contributor rules](AGENTS.md)
+
+MIT for repository code. Dependencies and fonts retain their own licenses.

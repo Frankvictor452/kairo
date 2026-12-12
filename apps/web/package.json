@@ -1,0 +1,29 @@
+{
+  "name": "@kairo/web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test --test-isolation=none src/game/*.test.mts"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "^19.2",
+    "react-dom": "^19.2",
+    "three": "0.187.0",
+    "@react-three/fiber": "9.8.2",
+    "zustand": "^5",
+    "@fontsource/orbitron": "^5",
+    "@fontsource/rajdhani": "^5",
+    "wagmi": "3.7.12",
+    "viem": "^2",
+    "@tanstack/react-query": "^5",
+    "@zama-fhe/relayer-sdk": "0.4.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "0.187.0"
+  }
+}

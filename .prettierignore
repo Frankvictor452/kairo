@@ -1,0 +1,6 @@
+package-lock.json
+**/.next
+**/next-env.d.ts
+chain/artifacts
+chain/cache
+chain/fhevmTemp

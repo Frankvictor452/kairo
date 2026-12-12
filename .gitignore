@@ -155,3 +155,28 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# KAIRO
+.env*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.mnemonic
+.npmrc
+.vercel/
+artifacts/
+cache/
+fhevmTemp/
+typechain-types/
+next-env.d.ts
+
+# Local wallet and credential exports
+.secrets
+.secrets.*
+secrets.json
+credentials.json
+wallet.json
+keystore/
+*.p12
+*.pfx
