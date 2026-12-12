@@ -7,4 +7,4 @@
 5. **Bounty release** — verify current program terms, publish verified Sepolia contracts and frontend, document setup and limitations, demonstrate a full recovery and failed unauthorized decryption.
 6. **Campaign expansion** — unlock further production in reviewed regional batches only after performance, content quality and encrypted storage costs are proven.
 
-Track deprecated Relayer SDK and ESLint packages before release. Recheck npm audit with each lockfile change. Root overrides for ethers, Mocha and solc select patched ws, serialize-javascript and tmp versions. Reassess overrides when upgrading tooling.
+Track deprecated Relayer SDK and ESLint packages before release. Recheck npm audit with each lockfile change. Root overrides target ethers, Mocha, Sentry and solc. See SECURITY.md for the development dependency review. Reassess overrides when upgrading tooling.

@@ -9,3 +9,14 @@ Treat the frontend, RPC, relayer responses and all external inputs as untrusted.
 - Keep private RPC URLs in protected process settings. Public Next variables are bundled. Ignore local environment files, review staged diffs and revoke exposed credentials immediately.
 
 Before deployment, review npm advisories, compiler settings, protocol support and dependency licenses. Resolve or document risk acceptance for every high finding. On suspected disclosure halt affected runs, preserve sanitized evidence, rotate exposed credentials and invalidate compromised layouts. Previous disclosures cannot be undone.
+
+## Phase 1 development dependency review
+
+These paths belong to the Hardhat test toolchain. Keep test patterns, working directories and patches under developer control. Never run untrusted checkouts with secrets available.
+
+- Mocha used glob 10.5.0 and minimatch 9.0.9. Malicious patterns could exhaust resources or bypass ignore rules, and cancelled searches could continue. Scoped overrides use glob 14.0.9 in the lockfile and minimatch 11.0.12.
+- Mocha used diff 7.0.0. Malformed patches could cause denial of service during parsing or application. The reporter creates patches. Pin diff 8.0.3 for Mocha.
+- Hardhat's Sentry dependency used cookie 0.4.2. Unsafe serialization of attacker-controlled cookie fields could alter headers. No application cookie writer uses this path. Pin cookie 0.7.2 for Sentry.
+- Hardhat pulls elliptic 6.6.1 through the ethers v5 signing stack. See [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84). No patched version is identified. Restrict this toolchain to disposable local accounts. Before live signing, verify an upstream replacement compatible with Zama or use an isolated signer.
+
+The overrides cross upstream version ranges. Recheck Mocha discovery, watch patterns, assertion diffs, cookie parsing and Hardhat tests after lockfile changes. Remove overrides when upstream dependencies include fixes.
