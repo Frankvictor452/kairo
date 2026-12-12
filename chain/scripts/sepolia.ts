@@ -1,0 +1,122 @@
+import { artifacts, ethers, network } from "hardhat";
+import { setTimeout as delay } from "node:timers/promises";
+
+const name = "ConfidentialRelicEngine";
+const id = "11155111";
+const hosts = [
+  "0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D",
+  "0x92C920834Ec8941d2C77D188936E1f7A6f49c127",
+  "0xbE0E383937d564D7FF0BC3b46c51f0bF8d5C311A",
+  "0xBBC1fFCdc7C316aAAd72E807D9b0272BE8F84DA0",
+  "0xa10998783c8CF88D886Bc30307e631D6686F0A22",
+];
+function required(key: string) {
+  const value = process.env[key];
+  if (!value) throw new Error("Missing " + key);
+  return value;
+}
+
+async function explorer(fields: Record<string, string>) {
+  const url = new URL("https://api.etherscan.io/v2/api");
+  url.searchParams.set("chainid", id);
+  const submit = fields.action === "verifysourcecode";
+  const params = new URLSearchParams({
+    module: "contract",
+    apikey: required("ETHERSCAN_API_KEY"),
+    ...fields,
+  });
+  if (!submit) params.forEach((v, k) => url.searchParams.set(k, v));
+  const response = await fetch(url, {
+    method: submit ? "POST" : "GET",
+    redirect: "error",
+    signal: AbortSignal.timeout(30000),
+    body: submit ? params : undefined,
+  });
+  if (!response.ok) throw new Error("Explorer unavailable");
+  return (await response.json()) as { status: string; result: string };
+}
+
+async function main() {
+  const mode = process.env.CRE_MODE;
+  const provider = ethers.provider;
+  if (
+    network.name !== "sepolia" ||
+    (await provider.getNetwork()).chainId !== BigInt(id)
+  )
+    throw new Error("Wrong network");
+  for (const host of hosts)
+    if ((await provider.getCode(host)) === "0x")
+      throw new Error("Missing Zama dependency");
+  const artifact = await artifacts.readArtifact(name);
+  let address: string;
+  if (mode === "deploy") {
+    // No signer in Hardhat config or in the verification path.
+    const signer = new ethers.Wallet(
+      required("SEPOLIA_DEPLOYER_KEY"),
+      provider,
+    );
+    if (
+      signer.address !== ethers.getAddress(required("SEPOLIA_DEPLOYER_ADDRESS"))
+    )
+      throw new Error("Unexpected signer");
+    const factory = new ethers.ContractFactory(
+      artifact.abi,
+      artifact.bytecode,
+      signer,
+    );
+    const instance = await factory.deploy();
+    const tx = instance.deploymentTransaction();
+    if (!tx) throw new Error("Missing deployment transaction");
+    console.log("Submitted deployment", tx.hash);
+    const receipt = await tx.wait(2);
+    if (receipt?.status !== 1) throw new Error("Unconfirmed deployment");
+    address = await instance.getAddress();
+    console.log("Mined at", address);
+  } else if (mode === "verify") {
+    address = ethers.getAddress(required("CRE_ADDRESS"));
+  } else throw new Error("Missing mode");
+  const code = await provider.getCode(address);
+  if (code !== artifact.deployedBytecode || code === "0x")
+    throw new Error("Runtime mismatch");
+  const engine = new ethers.Contract(address, artifact.abi, provider);
+  if (
+    (await engine.confidentialProtocolId()) !== 10001n ||
+    (await engine.LEVEL_LIMIT()) !== 500n
+  )
+    throw new Error("Unexpected config");
+  console.log("Runtime matches", address, ethers.keccak256(code));
+  if (mode === "deploy") return;
+  const qualified = artifact.sourceName + ":" + name;
+  const build = await artifacts.getBuildInfo(qualified);
+  if (!build) throw new Error("Missing build info");
+  const request = await explorer({
+    action: "verifysourcecode",
+    contractaddress: address,
+    contractname: qualified,
+    sourceCode: JSON.stringify(build.input),
+    codeformat: "solidity-standard-json-input",
+    compilerversion: "v" + build.solcLongVersion,
+  });
+  if (request.status !== "1") throw new Error("Submission failed");
+  for (let i = 0; i < 12; i++) {
+    await delay(5000);
+    const check = await explorer({
+      action: "checkverifystatus",
+      guid: request.result,
+    });
+    if (check.status === "1" && check.result === "Pass - Verified") {
+      console.log("Explorer verified", address);
+      return;
+    }
+    if (!/pending/i.test(check.result)) break;
+  }
+  throw new Error("Verification not confirmed");
+}
+
+main().catch(() => {
+  // Provider and explorer errors may include endpoints or request bodies.
+  console.error(
+    "Sepolia operation failed. Check network, host addresses, environment and explorer status before retrying.",
+  );
+  process.exitCode = 1;
+});

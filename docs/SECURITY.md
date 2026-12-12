@@ -20,3 +20,11 @@ These paths belong to the Hardhat test toolchain. Keep test patterns, working di
 - Hardhat pulls elliptic 6.6.1 through the ethers v5 signing stack. See [GHSA-848j-6mx2-7j84](https://github.com/advisories/GHSA-848j-6mx2-7j84). No patched version is identified. Restrict this toolchain to disposable local accounts. Before live signing, verify an upstream replacement compatible with Zama or use an isolated signer.
 
 The overrides cross upstream version ranges. Recheck Mocha discovery, watch patterns, assertion diffs, cookie parsing and Hardhat tests after lockfile changes. Remove overrides when upstream dependencies include fixes.
+
+## Tutorial threat model
+
+Anyone can inspect storage, transaction sender, action selectors, public destinations, nonces, counts, timing, gas, calldata sizes, host logs and ciphertext handles. No application outcome events are emitted. Sender behavior and stopping after success may reveal likely outcomes. Equal mock operator counts cannot prove live traffic indistinguishability.
+
+Every call operates on msg.sender. Wallet ownership does not establish unique identity. A new wallet gets a different layout. A wallet can intentionally share learned clues or delegate its own authorized access. The engine never grants a wallet access to the layout. Protect RPC and signing infrastructure and wait for finality before acting on handles. No client-supplied success flag is accepted.
+
+Review the exposed report fields and address assumptions before adding levels. Validate real ACL denials, malformed inputs, reorgs, protocol limits and relayer behavior on Sepolia. No independent contract audit has been completed.
