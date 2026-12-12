@@ -5,7 +5,10 @@
     "compile": "hardhat compile",
     "test": "hardhat test --network hardhat",
     "deploy:sepolia": "CRE_MODE=deploy hardhat run scripts/sepolia.ts --network sepolia",
-    "verify:sepolia": "CRE_MODE=verify hardhat run scripts/sepolia.ts --network sepolia"
+    "verify:sepolia": "CRE_MODE=verify hardhat run scripts/sepolia.ts --network sepolia",
+    "preflight:sepolia": "CRE_MODE=preflight hardhat run scripts/sepolia.ts --network sepolia",
+    "test:sepolia": "hardhat run scripts/live.ts --network sepolia",
+    "estimate:local": "hardhat run scripts/estimate.ts --network hardhat"
   },
   "dependencies": {
     "@fhevm/solidity": "0.11.1",
