@@ -1,0 +1,20 @@
+{
+  "contractName": "ConfidentialRelicEngine",
+  "network": "sepolia",
+  "chainId": 11155111,
+  "address": "0xa11A479F973DDd1CadDfEdE90DD3333Ba00995AE",
+  "transactionHash": "0xb9676bca5e9edd27777e2ec3ef50e9096edbe1b86f9422fda470dda13bdfab06",
+  "blockNumber": 12324545,
+  "runtimeHash": "0xbd0b596329ed04cd15e5a44e23fde0a18443edda548b00f08dcae4ddaf9b2791",
+  "protocolId": 10001,
+  "sourceCommit": "c9220d2d640e5423a1dfb1bbc08072c75b62fdea",
+  "compiler": "0.8.27+commit.40a35a09",
+  "evmVersion": "cancun",
+  "gasUsed": 10039977,
+  "effectiveGasPriceWei": "19",
+  "feeWei": "190759563",
+  "explorer": "https://sepolia.etherscan.io/address/0xa11A479F973DDd1CadDfEdE90DD3333Ba00995AE#code",
+  "verification": "Pass - Verified",
+  "deploymentRun": "https://github.com/Frankvictor452/kairo/actions/runs/49022721043",
+  "verificationRun": "https://github.com/Frankvictor452/kairo/actions/runs/49022854319"
+}
