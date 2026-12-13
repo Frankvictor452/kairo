@@ -180,3 +180,6 @@ wallet.json
 keystore/
 *.p12
 *.pfx
+/apps/web/public/zama/
+/apps/web/public/*_bg.wasm
+/apps/web/public/workerHelpers.js

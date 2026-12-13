@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { catalog, buildCatalog } from "./catalog.mts";
-test("no levels ship in Phase 1", () => assert.equal(catalog.size, 0));
+test("only the tutorial ships", () => assert.equal(catalog.size, 1));
 test("supports 500 distinct slots", () => {
   const all = buildCatalog(
     Array.from({ length: 500 }, (_, i) => ({ id: i + 1, revision: 1 })),

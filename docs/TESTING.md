@@ -26,3 +26,13 @@ Run `npm test -w chain` on Node 24. The success path uses only owner-decrypted s
 The suite compares log topic sequences and HCU for pickup and extraction with opposite outcomes. It prints gas, global homomorphic compute units and peak HCU depth for the first successful loop, excluding deployment and decryption. A local sample used approximately 2.53 million mock gas, 2,625,354 total HCU and 410,000 peak depth. Ciphertext bytes can affect calldata gas.
 
 Budget eight wallet transactions including registration, seven on retry, at most 22 per wallet. The two scanner actions combine movement and sensing. Three encrypted inputs, two scanner reads and a final profile read require SDK interaction. User decryption can require additional signatures. No public decryption callback transaction is used. Measure live confirmations, relayer latency, HCU capacity and fees separately.
+
+## Browser practice test
+
+After the production build run `npm run start -w apps/web -- --hostname 127.0.0.1 --port 3100`. In another shell with Playwright available, run `CHROMIUM=/usr/bin/chromium node scripts/browser.mjs`. Adapt the executable path to the test machine. Playwright 1.62.1 was supplied by the development environment. Use a clean browser without injected wallets. The script writes practice screenshots to /tmp.
+
+Chromium with SwiftShader showed the 1120×610 menu, 390×844 rotate guidance and the 740×360 landscape tutorial. It finished the public exercise using keyboard and a CDP touch gesture plus action tap, then reloaded and checked the missing-wallet message. The SDK initialized with two workers, cross-origin isolation and Sepolia configuration. See the [latest production review](PLAYTEST.md) for measurements.
+
+No live browser wallet signature, relayer proof, on-chain action or decryption was tested. Reconnect across a live pending transaction, replacement handling, background recovery, simultaneous fingers, actual iOS/Android GPU performance and audio fidelity remain release checks.
+
+With the same production server run `CHROMIUM=/usr/bin/chromium node scripts/readiness.mjs` for asset headers, synthetic provider rejection, switching and runtime mismatch checks. It intercepts the test origin locally. Never add real wallets or signer material to these scripts.

@@ -10,3 +10,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     </html>
   );
 }
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
