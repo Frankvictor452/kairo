@@ -8,3 +8,5 @@
 6. **Campaign expansion** — unlock further production in reviewed regional batches only after performance, content quality and encrypted storage costs are proven.
 
 Track deprecated Relayer SDK and ESLint packages before release. Recheck npm audit with each lockfile change. Root overrides target ethers, Mocha, Sentry and solc. See SECURITY.md for the development dependency review. Reassess overrides when upgrading tooling.
+
+Sunken Pass now has a browser practice loop and a Sepolia wallet adapter. Release gates remain physical phone performance, user testing, browser wallet and relayer validation, interrupted transaction recovery and Vercel preview verification. The deployed engine supports one tutorial. Additional regions require separate contract and content work.

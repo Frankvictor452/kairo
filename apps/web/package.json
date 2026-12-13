@@ -2,6 +2,8 @@
   "name": "@kairo/web",
   "private": true,
   "scripts": {
+    "predev": "node prepare-sdk.mjs",
+    "prebuild": "node prepare-sdk.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

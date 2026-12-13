@@ -19,4 +19,4 @@ export function buildCatalog(entries: readonly PublicLevel[]) {
     get: (id: number) => levels.get(id),
   });
 }
-export const catalog = buildCatalog([]);
+export const catalog = buildCatalog([{ id: 1, revision: 1 }]);

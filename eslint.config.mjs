@@ -6,6 +6,8 @@ export default defineConfig([
   ...ts,
   { settings: { next: { rootDir: "apps/web/" } } },
   globalIgnores([
+    "apps/web/public/zama/**",
+    "apps/web/public/workerHelpers.js",
     "**/.next/**",
     "**/next-env.d.ts",
     "chain/{artifacts,cache,fhevmTemp}/**",

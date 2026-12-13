@@ -1,6 +1,15 @@
 # Tutorial contract integration
 
-This is a client implementation reference. No browser gameplay is included. Use [Phase 2B](PHASE_2B.md) and [Phase 2C](PHASE_2C.md) for the actual test coverage and timing.
+Sunken Pass is the first browser tutorial. The eight published transactions used the Node runner. The browser wallet path needs independent end-to-end verification.
+
+## Playing and reconnecting
+
+Use landscape orientation. Walk with the left stick, WASD or arrows. Approach a gold marker, then tap the action or press E. F also opens a scanner. Select the trail, rune and final shrine yourself. The question mark shows clue distances. Escape or II pauses local movement. Wallet approvals and pending transactions continue independently. The final gate lets you return empty after a miss. Only a confirmed recovery adds to the permanent count.
+
+Practice uses a fixed, public exercise and resets at the main menu or reload. It has no signer, encryption, transaction simulation or saved progress. Live mode uses an injected EIP-1193 wallet. Reconnect the same account after a reload, then select Continue adventure. The adapter reads confirmed status, waits on any saved transaction hash and requests a new private read signature when needed. It stores a public West block number and can locate it from historical nonces with an archive RPC. Decrypted values stay in tab memory. Reload on wallet or network changes clears the session.
+
+Every submission checks room and nonce again, estimates gas with a 20% margin and checks balance. Review fees in your wallet. There is no runner spending authorization or automatic signing in this UI. A dropped transaction, an interrupted broadcast before a hash was returned, or a wallet replacement may need manual wallet history review. Do not sign again until reconciled. Use one tab. Private read failures block further writes until refreshed. A signature covers this contract for one day. Use a trusted browser and wallet.
+Use [Phase 2B](PHASE_2B.md) and [Phase 2C](PHASE_2C.md) for the actual test coverage and timing.
 
 ## Identity and startup
 
@@ -45,7 +54,7 @@ Only the latest handle is in report. Keep a confirmed West transaction hash for 
 ## Confirmation, recovery and mobile behavior
 
 - Serialize actions. Distinguish the uint64 gameplay nonce from the wallet transaction nonce. After each accepted post-registration call require n + 1, correct room and expected run count. Invalid encrypted actions can consume a step. Do not infer success from inclusion.
-- Estimate gas and refresh EIP-1559 fees per call. Reserve the rounded-up 120% gas limit times maxFeePerGas against the session ceiling before signing. Keep the reservation for unresolved transactions. The cap used for Phase 2C does not authorize future spending.
+- Estimate gas and refresh EIP-1559 fees per call. Automated validation runners must reserve the rounded-up 120% gas limit times maxFeePerGas against their session ceiling before signing. Keep the reservation for unresolved transactions. The cap used for Phase 2C does not authorize future spending.
 - Show wallet pending, broadcast, confirming, decrypting and settled states. Wait for a successful receipt and at least two confirmations. Check status and handles at the confirmed block. Reconcile replaced transactions and reorgs by hash, canonical receipt and state. A timeout or failed decryption is never permission to resubmit a write.
 - WrongStep means refetch room and nonce. InvalidInput requires a fresh proof after confirming no state change. RunLimit blocks further starts. Stop on wrong chain, unsupported deployment or unexpected bytecode. On expired authorization renew only the decryption signature. Investigate ACL denials without falling back to public decryption.
 - Test physical iOS Safari, Android Chrome and wallet webviews. Check WASM loading, memory, worker support, CSP, CORS and cross-origin isolation for threaded builds. Test wallet deep links and reconnection with those headers. Pause input in portrait or on backgrounding, preserve the pending transaction reference and refresh state on return. Keep animation independent of network waits. Runner timings are not mobile frame or signature latency.
@@ -63,3 +72,5 @@ Only the latest handle is in report. Keep a confirmed West transaction hash for 
 | Extraction |                        — |                24.611 |               3.173 |
 
 Initial profile decryption took 3.173 s in this session. Phase 2B did not instrument separate transaction and decryption latencies. Browser WASM startup, human approvals, device throttling and reconnect time must be measured separately.
+
+On HTTPS, Play adventure offers an Open in MetaMask Mobile link scoped to the site host and root. This opens the injected wallet browser. Other users need a compatible injected provider. WalletConnect is not bundled. No wallet address, proof or clue is sent in that link. Browsers with Web Locks serialize writes across same-origin tabs per account and contract. Recheck wallet history before retrying if a page closes during handoff.

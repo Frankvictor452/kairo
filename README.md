@@ -4,6 +4,14 @@
 
 A mobile-first 3D adventure in development for the Zama Developer Program Mainnet Season 5 bounty. The target network is Ethereum Sepolia.
 
+[Production screenshot gallery and test boundaries](docs/PLAYTEST.md)
+
+Choose **Play adventure → Offline practice** for a self-contained training run with public sample clues. Select **Connect wallet** for the experimental Ethereum Sepolia path. A new live player needs eight gas-paying transactions and a private read authorization. Never import keys into the game. See the [browser guide](docs/FRONTEND.md) and [deployment instructions](docs/DEPLOYMENT.md).
+
+![Sunken Pass menu](docs/screens/menu.png)
+
+[Village](docs/screens/tutorial.png) · [Scanner](docs/screens/scanner.png) · [Extraction](docs/screens/extraction.png) · [Homecoming](docs/screens/result.png) — Chromium practice screenshots.
+
 Phase 2 adds the Confidential Relic Engine for the first tutorial. Run `npm test -w chain` for the local mock demonstration. The success test solves the shrine puzzle from authorized feedback and extracts once. The frontend remains a landscape title screen with no wallet or playable levels. The [initial Sepolia validation](docs/PHASE_2B.md) and [completed recovery](docs/PHASE_2C.md) cover the first contract tutorial. See the [frontend integration guide](docs/FRONTEND.md).
 
 ## Local setup
@@ -19,7 +27,7 @@ Open http://localhost:3000 in landscape. No environment variables or wallet requ
 
 ## Project map
 
-- apps/web/src/app holds the Next.js shell and local fonts. apps/web/src/game holds the public catalog. Future scene, input, state and chain adapters live alongside it.
+- apps/web/src/app holds the Next.js shell and local fonts. apps/web/src/game holds the public catalog. Scene.tsx animates the hero and camera, world.ts builds the landscape, rules.mts describes transitions and chain/live.ts handles the injected wallet.
 - chain/contracts and chain/test use Hardhat with a separate CommonJS TypeScript configuration. Browser code must never import Hardhat.
 - [Product](docs/PRODUCT.md) · [Gameplay](docs/GAMEPLAY.md) · [Design](docs/DESIGN.md) · [Levels](docs/LEVELS.md)
 - [FHE design](docs/FHE.md) · [Security](docs/SECURITY.md) · [Roadmap](docs/TASKS.md) · [Contributor rules](AGENTS.md)
