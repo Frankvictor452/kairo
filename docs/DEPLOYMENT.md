@@ -4,9 +4,16 @@ Phase 2 includes Sepolia-only deployment and explorer verification commands. The
 
 ## Frontend
 
-Use Vercel with apps/web as project root, Next.js preset, Node 24 and workspace root files included. Use the root npm lockfile and the web build script. Do not run the combined Solidity build on Vercel. Verify a preview build, portrait behavior and mobile rendering before production.
+Import the repository with project root `apps/web`, the Next.js preset, Node.js 24.x and default output. Enable **Include source files outside of the Root Directory in the Build Step**. The web manifest and repository root both require Node 24.x. Clear any conflicting dashboard overrides. The committed `apps/web/vercel.json` runs these commands from the project root.
 
-Enable files outside the root directory. Use Node 24.x, install command `cd ../.. && npm ci`, build command `npm run build` (in apps/web), and default Next.js output. Keep npm lifecycle scripts enabled. No web environment variables are needed. The injected wallet supplies the Sepolia RPC. Never copy the chain environment into Vercel.
+| Step    | Command                            |
+| ------- | ---------------------------------- |
+| Install | `cd ../.. && npm ci --include=dev` |
+| Build   | `npm run build`                    |
+
+The install step uses the shared workspace lockfile. TypeScript and the Node, React and React DOM declarations are direct web development dependencies needed during the build. Keep lifecycle scripts enabled for the SDK prebuild. The frontend build skips Hardhat. No web environment variables are required. The injected wallet supplies the Sepolia RPC. Never copy chain credentials into Vercel.
+
+For the first redeploy select the fixed commit and disable the existing build cache. Check for Node 24.x and a completed TypeScript phase in the logs. npm can warn about the optional native keccak binding used by the SDK and Hardhat. The package provides a JavaScript fallback. No broad install-script approval is required.
 
 Serve at the HTTPS origin root. The web prebuild copies the pinned SDK, license, WASM modules and worker to public assets. Preserve COOP same-origin and COEP require-corp from next.config.mjs. Verify /workerHelpers.js, /kms_lib_bg.wasm, /tfhe_bg.wasm and /zama/relayer-sdk-js.js return 200, with application/wasm for both modules. Test crossOriginIsolated, wallet injection, archive reads and Zama relayer access on preview. Avoid adding cross-origin analytics or scripts to gameplay.
 
