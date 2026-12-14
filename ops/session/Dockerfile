@@ -9,4 +9,6 @@ COPY chain/contracts chain/contracts
 COPY chain/scripts/sessionRelay.ts chain/scripts/
 RUN npm run compile -w chain
 WORKDIR /app/chain
+ENV SESSION_RELAY_ENABLED=preflight SESSION_LEDGER=/data
+VOLUME ["/data"]
 CMD ["node", "../node_modules/ts-node/dist/bin.js", "scripts/sessionRelay.ts"]

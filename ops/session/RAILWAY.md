@@ -16,3 +16,16 @@ Set these service-only variables before the first boot.
 Preflight creates the identity and a public random marker on the empty volume, checks the sponsor key matches its configured address, verifies funding and Sepolia, and rejects all gameplay submissions. GET /health shows the public marker, expected address, origin, sponsor and mode. Restart once and compare the marker. A changed marker means persistence is unverified. OPTIONS /session with the exact Origin must return 204. A different origin must return 403. No transaction is needed for these checks.
 
 After the verified deployment, preflight will refuse to start against an occupied address. Only after confirming the actual address, bytecode, sponsor, verification and spending approval, switch SESSION_RELAY_ENABLED to approved-sepolia on the same volume. Keep the same identity and never clear reservations. Stop the service on any discrepancy. The release gates and rollback in ../../docs/SESSION-OPS.md still apply.
+
+## Connect Image without a GitHub connection
+
+1. In GitHub Actions open **Relay container**. The publish job tests the image with an offline HTTPS fixture, two ports and a persistent volume. Its summary records a unique tag including the full commit, run and attempt. GHCR tags can move. Use the immutable digest for deployment.
+2. GHCR initially creates private packages. The package owner can open [package settings](https://github.com/users/Frankvictor452/packages/container/kairo-relay/settings) and select **Danger Zone → Change visibility → Public**. This makes every package version public. Rerun only the failed anonymous job if needed. Wait for the anonymous pull to pass.
+3. In the dedicated Railway service use **Connect Image** with the full ghcr.io/frankvictor452/kairo-relay@sha256 digest reference from the successful job. Leave the registry credentials, custom build and start commands empty. Skip the source build variables. Mount the persistent volume at /data, configure the service variables above and keep SESSION_RELAY_ENABLED set to preflight.
+4. Confirm /health responds with preflight and the same volumeId after a restart. Keep the previous digest for rollback. Never delete or restore an old ledger to retry a transaction.
+
+[First verified anonymous pull](https://github.com/Frankvictor452/kairo/actions/runs/49254244545) for linux/amd64, tested with an offline RPC fixture. Paste this digest into Connect Image.
+
+```text
+ghcr.io/frankvictor452/kairo-relay@sha256:94b9dfb5084d9729042cc8e666d6a9b3362ee80d1409dd0256bfac89d446ee45
+```
