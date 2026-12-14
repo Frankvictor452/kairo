@@ -1,5 +1,5 @@
-import { createConfig, injected } from "wagmi";
-import { connect } from "wagmi/actions";
+import { selectWallet } from "./connect";
+import { ConnectionError, type Choice } from "./wallet.mts";
 import {
   custom,
   createPublicClient,
@@ -11,7 +11,6 @@ import {
   getAddress,
   type Address,
   type Hex,
-  type EIP1193Provider,
 } from "viem";
 import { sepolia } from "viem/chains";
 import { journal, reconcile } from "./journal.mts";
@@ -28,7 +27,7 @@ import {
   type Profile,
 } from "../game/rules.mts";
 type SDK = typeof import("@zama-fhe/relayer-sdk/bundle");
-type Provider = EIP1193Provider;
+
 let loaded: Promise<SDK> | undefined;
 function load() {
   return (loaded ??= new Promise<SDK>((resolve, reject) => {
@@ -50,31 +49,29 @@ const aclAbi = parseAbi([
   "function isAllowedForDecryption(bytes32) view returns (bool)",
 ]);
 type Status = readonly [bigint, number, number];
-export async function open(notify: (s: string) => void, reset: () => void) {
-  const provider = (window as Window & { ethereum?: Provider }).ethereum;
-  check(provider);
+export async function open(
+  notify: (s: string) => void,
+  reset: () => void,
+  choice: Choice,
+  restore: boolean,
+  pair: (uri: string) => void,
+) {
+  const { provider, account, end } = await selectWallet(choice, restore, pair);
   const transport = custom(provider, { retryCount: 0 });
-  const config = createConfig({
-    chains: [sepolia],
-    connectors: [injected()],
-    transports: { [sepolia.id]: transport },
-    storage: null,
-    multiInjectedProviderDiscovery: false,
-  });
-  const { accounts } = await connect(config, {
-    connector: config.connectors[0],
-  });
-  const account = getAddress(accounts[0]);
   const wallet = createWalletClient({ account, chain: sepolia, transport });
   const rpc = createPublicClient({ chain: sepolia, transport, cacheTime: 0 });
-  if ((await rpc.getChainId()) !== meta.chainId)
+  if ((await rpc.getChainId()) !== meta.chainId) {
+    notify("Switch to Ethereum Sepolia");
     await wallet.switchChain({ id: sepolia.id });
+  }
   let active = true;
   function close() {
     active = false;
-    provider!.removeListener("accountsChanged", reset);
-    provider!.removeListener("chainChanged", reset);
+    provider.removeListener("disconnect", reset);
+    provider.removeListener("accountsChanged", reset);
+    provider.removeListener("chainChanged", reset);
   }
+  provider.on("disconnect", reset);
   provider.on("accountsChanged", reset);
   provider.on("chainChanged", reset);
   const game = { address, abi, account };
@@ -91,15 +88,17 @@ export async function open(notify: (s: string) => void, reset: () => void) {
         getAddress((await wallet.getAddresses())[0]) === account,
     );
     const code = await rpc.getCode({ address });
+    if (!code || keccak256(code) !== meta.runtimeHash)
+      throw new ConnectionError(
+        "Sepolia engine verification failed. Check the network and RPC.",
+      );
     check(
-      code &&
-        keccak256(code) === meta.runtimeHash &&
-        Number(
-          await rpc.readContract({
-            ...game,
-            functionName: "confidentialProtocolId",
-          }),
-        ) === meta.protocolId &&
+      Number(
+        await rpc.readContract({
+          ...game,
+          functionName: "confidentialProtocolId",
+        }),
+      ) === meta.protocolId &&
         Number(
           await rpc.readContract({ ...game, functionName: "LEVEL_LIMIT" }),
         ) === 500,
@@ -305,10 +304,14 @@ export async function open(notify: (s: string) => void, reset: () => void) {
       account,
       act: (p: Profile, c?: number) => ledger.guard(p, status, () => act(p, c)),
       read,
-      close,
+      disconnect: async () => {
+        close();
+        await end();
+      },
     };
   } catch (e) {
     close();
+    if (choice === "remote" && !restore) await end().catch(() => {});
     throw e;
   }
 }

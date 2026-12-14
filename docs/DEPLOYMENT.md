@@ -11,11 +11,21 @@ Import the repository with project root `apps/web`, the Next.js preset, Node.js 
 | Install | `cd ../.. && npm ci --include=dev` |
 | Build   | `npm run build`                    |
 
-The install step uses the shared workspace lockfile. TypeScript and the Node, React and React DOM declarations are direct web development dependencies needed during the build. Keep lifecycle scripts enabled for the SDK prebuild. The frontend build skips Hardhat. No web environment variables are required. The injected wallet supplies the Sepolia RPC. Never copy chain credentials into Vercel.
+The install step uses the shared workspace lockfile. TypeScript and the Node, React and React DOM declarations are direct web development dependencies needed during the build. Keep lifecycle scripts enabled for the SDK prebuild. The frontend build skips Hardhat. Practice and injected wallets work without configuration. WalletConnect requires the public variable below. Never copy chain credentials into Vercel.
 
 For the first redeploy select the fixed commit and disable the existing build cache. Check for Node 24.x and a completed TypeScript phase in the logs. npm can warn about the optional native keccak binding used by the SDK and Hardhat. The package provides a JavaScript fallback. No broad install-script approval is required.
 
 Serve at the HTTPS origin root. The web prebuild copies the pinned SDK, license, WASM modules and worker to public assets. Preserve COOP same-origin and COEP require-corp from next.config.mjs. Verify /workerHelpers.js, /kms_lib_bg.wasm, /tfhe_bg.wasm and /zama/relayer-sdk-js.js return 200, with application/wasm for both modules. Test crossOriginIsolated, wallet injection, archive reads and Zama relayer access on preview. Avoid adding cross-origin analytics or scripts to gameplay.
+
+### Enable WalletConnect
+
+1. Sign in at [Reown Dashboard](https://dashboard.reown.com/). Create a web app project for KAIRO or open an existing project. Copy its **Project ID**. No signing key or secret API token is needed.
+2. In the Reown project's origin allowlist add `https://play-kairo.vercel.app`. Add the exact preview origin separately for staging and `http://localhost:3000` only for local testing. Prefer a separate ID for previews. The wallet-facing app URL is `https://play-kairo.vercel.app/`.
+3. In Vercel open **KAIRO → Settings → Environment Variables**. Add `NEXT_PUBLIC_REOWN_PROJECT_ID` with the copied ID, scoped to Production. Set a Preview value for the branch if testing a preview. Save, then redeploy the desired commit. Next.js inlines this public ID during the build. Never substitute a private credential. For local development use apps/web/.env.local and restart Next.js.
+4. Keep the existing framework, commands and isolation headers. Confirm the wallet chooser enables **WalletConnect · Mobile or QR**. An unavailable button indicates the ID was absent at build time. Check allowlists and relay access if pairing fails. Avoid analytics on pairing screens. Allow HTTPS and secure WebSocket connections to Reown/WalletConnect if adding a network policy.
+5. On a phone select MetaMask Mobile or Trust Wallet, approve Ethereum Sepolia, then return to the original tab. On desktop scan from the wallet app. Verify session restoration on refresh, private read authorization and disconnect. No write is needed to connect. Use a separate approval before any test transaction.
+
+Review [Reown's license](../apps/web/public/walletconnect-license.txt) before scaling. The included version specifies commercial licensing above 500 monthly active users or 2,500,000 monthly RPCs. No paid service was provisioned.
 
 ## Contracts
 

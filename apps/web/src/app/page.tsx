@@ -1,7 +1,13 @@
 "use client";
 import { presets, type Graphics } from "../game/graphics.mts";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffectEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { create } from "zustand";
 import {
   bands,
@@ -15,6 +21,14 @@ import {
 } from "../game/rules.mts";
 import { volume, tone } from "../game/sound";
 import type { open } from "../chain/live";
+import {
+  savedChoice,
+  preference,
+  ConnectionError,
+  type Choice,
+} from "../chain/wallet.mts";
+const Pairing = dynamic(() => import("./Pairing"), { ssr: false });
+const configured = !!process.env.NEXT_PUBLIC_REOWN_PROJECT_ID?.trim();
 const Scene = dynamic(() => import("../game/Scene"), { ssr: false });
 const ui = create<{ panel: string }>(() => ({ panel: "" }));
 const show = (panel = "") => ui.setState({ panel });
@@ -55,6 +69,7 @@ function Clues({ p }: { p: Profile }) {
 export default function Home() {
   const [quality, qualityTo] = useState<Graphics>("Auto"),
     [effects, toggle] = useState(true);
+  const [uri, pair] = useState("");
   const [blocked, block] = useState(false);
   const [intro, setIntro] = useState(true),
     [mode, setMode] = useState(""),
@@ -122,10 +137,38 @@ export default function Home() {
       window.removeEventListener("resize", clear);
     };
   }, [motion, clear, menu]);
+  const restoreWallet = useEffectEvent(() => {
+    const choice = savedChoice(localStorage.getItem(preference));
+    if (choice && !live.current && !lock.current)
+      void run("restore", undefined, choice);
+  });
+  useEffect(() => {
+    const t = setTimeout(restoreWallet, 0);
+    return () => clearTimeout(t);
+  }, []);
+  function forget() {
+    localStorage.removeItem(preference);
+    location.reload();
+  }
+  async function disconnect() {
+    if (lock.current) return;
+    lock.current = true;
+    show();
+    wait("Disconnecting");
+    try {
+      await live.current?.disconnect();
+    } finally {
+      forget();
+    }
+  }
   function reset() {
     location.reload();
   }
-  async function run(kind: "connect" | "read" | "action", choice?: number) {
+  async function run(
+    kind: "connect" | "restore" | "read" | "action",
+    choice?: number,
+    source: Choice = "injected",
+  ) {
     if (lock.current || (kind === "action" && blocked)) return;
     lock.current = true;
     clear();
@@ -133,10 +176,23 @@ export default function Home() {
     fail("");
     wait("Reading trail");
     try {
-      if (kind === "connect" && !live.current) {
-        wait("Connect an injected wallet");
-        live.current = await (await import("../chain/live")).open(wait, reset);
+      if ((kind === "connect" || kind === "restore") && !live.current) {
+        wait(
+          kind === "restore"
+            ? "Restoring wallet"
+            : source === "remote"
+              ? "Starting WalletConnect"
+              : "Approve browser wallet",
+        );
+        localStorage.setItem(preference, source);
+        live.current = await (
+          await import("../chain/live")
+        ).open(wait, forget, source, kind === "restore", pair);
         identify(live.current.account);
+        if (kind === "restore") {
+          block(true);
+          return;
+        }
       }
       const client = live.current;
       const q = client
@@ -158,12 +214,23 @@ export default function Home() {
       else if (kind === "action" && [4, 5].includes(r)) show("Signal");
     } catch (e) {
       if (live.current) block(true);
+      else {
+        localStorage.removeItem(preference);
+        if (kind === "restore") {
+          show("Wallet expired");
+          return;
+        }
+      }
       fail(
-        rejected(e)
-          ? "Wallet request declined. Refresh before continuing."
-          : live.current
-            ? "Could not verify this step. Check Sepolia, archive access and wallet activity. Refresh before continuing."
-            : "Use an injected Sepolia wallet and a WebGL 2 browser with isolated WASM support.",
+        e instanceof ConnectionError
+          ? e.message
+          : rejected(e)
+            ? "Wallet request declined. Refresh before continuing."
+            : live.current
+              ? "Could not verify this step. Check Sepolia, archive access and wallet activity. Refresh before continuing."
+              : source === "remote"
+                ? "WalletConnect failed. Check the network, approve Sepolia and try again."
+                : "No compatible browser wallet or connection failed. Try WalletConnect.",
       );
       show("Trail interrupted");
     } finally {
@@ -235,11 +302,7 @@ export default function Home() {
               >
                 {account ? "Continue adventure" : "Play adventure"}　 →
               </button>
-              <button
-                onClick={() =>
-                  account ? show("Campaign") : void run("connect")
-                }
-              >
+              <button onClick={() => show("Wallet")}>
                 {account
                   ? account.slice(0, 6) + "…" + account.slice(-4) + " · Sepolia"
                   : "Connect wallet"}
@@ -351,13 +414,52 @@ export default function Home() {
             </button>
             <div className="eyebrow">◆　{mode || "KAIRO"}　 /　 01</div>
             <h2>{panel === "Interact" ? names[r] : panel}</h2>
+            {panel === "Wallet expired" && (
+              <>
+                <p>
+                  We could not restore this session. Reconnect to check your
+                  progress.
+                </p>
+                <button onClick={() => show("Wallet")}>Reconnect</button>
+              </>
+            )}
+            {panel === "Wallet" &&
+              (account ? (
+                <>
+                  <p>
+                    Sepolia · {account.slice(0, 8)}…{account.slice(-6)}
+                  </p>
+                  <button onClick={() => void disconnect()}>
+                    Disconnect wallet
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>Ethereum Sepolia · choose your wallet</p>
+                  <button
+                    className="gold"
+                    disabled={!configured}
+                    onClick={() => void run("connect", undefined, "remote")}
+                  >
+                    WalletConnect · Mobile or QR
+                  </button>
+                  <small>
+                    {configured
+                      ? "MetaMask, Trust Wallet and compatible apps"
+                      : "WalletConnect unavailable · Reown ID missing"}
+                  </small>
+                  <button onClick={() => void run("connect")}>
+                    Browser wallet
+                  </button>
+                </>
+              ))}
             {panel === "Choose your path" && (
               <>
                 <p>
                   Live adventure uses eight Sepolia transactions and a private
                   read signature. You approve each write and pay test ETH gas.
                 </p>
-                <button className="gold" onClick={() => void run("connect")}>
+                <button className="gold" onClick={() => show("Wallet")}>
                   Connect wallet
                 </button>
                 {location.protocol === "https:" && (
@@ -423,8 +525,8 @@ export default function Home() {
             )}
             {panel === "Campaign" && (
               <p>
-                {account || mode ? p.recovered : "—"} / 500 relics　·　01 Sunken
-                Pass
+                {!blocked && (account || mode) ? p.recovered : "—"} / 500
+                relics　·　01 Sunken Pass
                 <br />
                 02 – 500　 Locked · upcoming
               </p>
@@ -508,7 +610,7 @@ export default function Home() {
                 Main menu{account ? "" : " · reset practice"}
               </button>
             )}
-            {!["Interact", "Choose your path"].includes(panel) && (
+            {!["Wallet", "Interact", "Choose your path"].includes(panel) && (
               <button className="gold" onClick={() => show()}>
                 Continue
               </button>
@@ -516,9 +618,15 @@ export default function Home() {
           </section>
         </div>
       )}
-      {busy && (
+      {uri && <Pairing uri={uri} cancel={forget} />}
+      {busy && !uri && (
         <div className="waiting" role="status">
-          ◆　{busy}…
+          ◆　{busy}…{" "}
+          {busy === "Starting WalletConnect" ||
+          busy === "Restoring wallet" ||
+          busy === "Approve browser wallet" ? (
+            <button onClick={forget}>Cancel</button>
+          ) : null}
         </div>
       )}
       {intro && (

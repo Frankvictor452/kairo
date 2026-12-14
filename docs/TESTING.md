@@ -36,3 +36,9 @@ Chromium with SwiftShader showed the 1120×610 menu, 390×844 rotate guidance an
 No live browser wallet signature, relayer proof, on-chain action or decryption was tested. Reconnect across a live pending transaction, replacement handling, background recovery, simultaneous fingers, actual iOS/Android GPU performance and audio fidelity remain release checks.
 
 With the same production server run `CHROMIUM=/usr/bin/chromium node scripts/readiness.mjs` for asset headers, synthetic provider rejection, switching and runtime mismatch checks. It intercepts the test origin locally. Never add real wallets or signer material to these scripts.
+
+## Wallet selection
+
+The Phase 7C tests cover the injected path, simulated rejections, Sepolia selection, restore without another account request, invalid runtime rejection, required remote methods, stale sessions and Viem signing request routing to a rejecting offline provider. The pairing panel was separately rendered with a synthetic, non-pairable URI in Chromium. QR decoding and launch link round trips passed at 1280×720, 740×360 and 667×375. These checks do not evaluate a live relay.
+
+For the release gate use the production HTTPS origin with the Reown ID configured. Test Android Chrome and iOS Safari with installed MetaMask and Trust Wallet, a desktop WalletConnect scan and a browser extension. Check cancel, reject, approve, switching applications, session expiry, reload, disconnect and reconnect. Confirm the app remains cross-origin isolated, and verify a private read with an authorized player. Keep live QR codes, launch links and plaintext out of the evidence. Obtain separate approval before testing a write.

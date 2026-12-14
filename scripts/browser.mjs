@@ -7,7 +7,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
   });
   try {
     const intro = await b.newPage({ viewport: { width: 1000, height: 540 } });
-    await intro.goto("http://127.0.0.1:3100/", {
+    await intro.goto(`http://127.0.0.1:${process.env.PORT ?? "3100"}/`, {
       waitUntil: "domcontentloaded",
     });
     for (const [frame, n] of [
@@ -33,7 +33,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
     p.on("console", (e) => {
       if (e.type() === "error") console.log(e.text().slice(0, 220));
     });
-    await p.goto("http://127.0.0.1:3100/");
+    await p.goto(`http://127.0.0.1:${process.env.PORT ?? "3100"}/`);
     const wait = (t) => p.waitForTimeout(t),
       click = (t) =>
         p
@@ -136,6 +136,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
     await p.reload();
     await p.waitForSelector(".home");
     await p.getByText("Connect wallet").click();
+    await p.getByText("Browser wallet", { exact: true }).click();
     await p.getByText("Trail interrupted").waitFor();
     console.log("No wallet fallback passed");
     console.log(
