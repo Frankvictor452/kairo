@@ -1,0 +1,1 @@
+{ "service": "kairo-relay", "health": "/api/health" }
