@@ -3,16 +3,11 @@ import { connect, disconnect, reconnect } from "wagmi/actions";
 import { sepolia } from "viem/chains";
 import { getAddress, type EIP1193Provider } from "viem";
 import type UniversalProvider from "@walletconnect/universal-provider";
-import { ConnectionError, home, type Choice } from "./wallet.mts";
+import { ConnectionError, home, projectId, type Choice } from "./wallet.mts";
 import { authorize } from "./remote.mts";
 
 let remote: Promise<UniversalProvider> | undefined;
 async function initialize() {
-  const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID?.trim();
-  if (!projectId)
-    throw new ConnectionError(
-      "WalletConnect needs a Reown project ID in this deployment.",
-    );
   const { default: Provider } =
     await import("@walletconnect/universal-provider");
   return Provider.init({

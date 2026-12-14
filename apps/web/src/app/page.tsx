@@ -28,7 +28,7 @@ import {
   type Choice,
 } from "../chain/wallet.mts";
 const Pairing = dynamic(() => import("./Pairing"), { ssr: false });
-const configured = !!process.env.NEXT_PUBLIC_REOWN_PROJECT_ID?.trim();
+
 const Scene = dynamic(() => import("../game/Scene"), { ssr: false });
 const ui = create<{ panel: string }>(() => ({ panel: "" }));
 const show = (panel = "") => ui.setState({ panel });
@@ -438,16 +438,11 @@ export default function Home() {
                   <p>Ethereum Sepolia · choose your wallet</p>
                   <button
                     className="gold"
-                    disabled={!configured}
                     onClick={() => void run("connect", undefined, "remote")}
                   >
                     WalletConnect · Mobile or QR
                   </button>
-                  <small>
-                    {configured
-                      ? "MetaMask, Trust Wallet and compatible apps"
-                      : "WalletConnect unavailable · Reown ID missing"}
-                  </small>
+                  <small>MetaMask, Trust Wallet and compatible apps</small>
                   <button onClick={() => void run("connect")}>
                     Browser wallet
                   </button>
