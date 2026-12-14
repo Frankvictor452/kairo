@@ -192,3 +192,35 @@ test("only reports missing relay variable names and never reads values", async (
   );
   assert(!calls.includes("guard"));
 });
+test("reports service and instance labels, allowing one separator variant without printing settings", async () => {
+  const { api, service } = fixture();
+  Object.assign(service, {
+    serviceName: "Kairo Relay",
+    service: { name: "kairo_relay" },
+  });
+  const lines = [];
+  await run("check", api, health("preflight"), delay, (line) =>
+    lines.push(line),
+  );
+  assert.match(lines.join(" "), /Kairo Relay/);
+  assert.match(lines.join(" "), /kairoweb/);
+  assert.match(lines.join(" "), /"dataMount":true/);
+  assert.doesNotMatch(lines.join(" "), /SESSION_SPONSOR_KEY/);
+});
+test("a second spelling of the relay blocks all changes", async () => {
+  const { api, calls } = fixture();
+  const lookup = async (op, args) => {
+    const result = await api(op, args);
+    if (op === "inventory")
+      result.environment.serviceInstances.edges.push({
+        node: {
+          serviceId: "second",
+          serviceName: "KairoRelay",
+          service: { name: "KairoRelay" },
+        },
+      });
+    return result;
+  };
+  await assert.rejects(run("deploy", lookup), /Multiple/);
+  assert(!calls.includes("guard"));
+});
