@@ -16,9 +16,9 @@ export const queries = {
   settings: `query Settings($environmentId:String!){environment(id:$environmentId){variables(first:100){pageInfo{hasNextPage} edges{node{name serviceId}}}}}`,
   inventory: `query Inventory($environmentId:String!) {
  environment(id:$environmentId) {
- projectId
- serviceInstances(first:100) { edges { node { serviceId serviceName service { name } source { repo image } startCommand cronSchedule preDeployCommand numReplicas healthcheckPath latestDeployment {id status} } } }
- volumeInstances(first:100) { edges { node { serviceId mountPath volumeId } } }
+ projectId name
+ serviceInstances(first:100) { pageInfo{hasNextPage} edges { node { serviceId serviceName service { name } source { repo image } startCommand cronSchedule preDeployCommand numReplicas healthcheckPath latestDeployment {id status} } } }
+ volumeInstances(first:100) { pageInfo{hasNextPage} edges { node { serviceId mountPath volumeId } } }
  }
  }`,
   domains: `query Domains($projectId:String!,$environmentId:String!,$serviceId:String!) {
@@ -72,19 +72,54 @@ export function client(token, request = fetch) {
   };
 }
 
+const required = [
+  "SESSION_ENGINE",
+  "SESSION_PLAYER",
+  "SESSION_ORIGIN",
+  "SESSION_SPONSOR_ADDRESS",
+  "SEPOLIA_RPC_URL",
+  "SESSION_SPONSOR_KEY",
+];
+
+const near = (name) => /^kairo[-_ .]*relay$/i.test(name.trim());
+const candidate = (s) => near(s.serviceName) || near(s.service.name);
+function describe(env, settings, log) {
+  log("Railway environment " + JSON.stringify(env.name));
+  for (const { node: s } of env.serviceInstances.edges) {
+    const mounts = env.volumeInstances.edges.filter(
+      (e) => e.node.serviceId === s.serviceId,
+    );
+    const report = {
+      service: s.service.name,
+      instance: s.serviceName,
+      latest: s.latestDeployment?.status ?? "none",
+      volumeCount: mounts.length,
+      dataMount: mounts.some((e) => e.node.mountPath === "/data"),
+    };
+    if (candidate(s) && !settings.pageInfo.hasNextPage) {
+      const names = new Set(
+        settings.edges
+          .filter((e) => e.node.serviceId === s.serviceId)
+          .map((e) => e.node.name),
+      );
+      report.missing = required.filter((n) => !names.has(n));
+      report.setByWorkflow = ["SESSION_RELAY_ENABLED", "SESSION_LEDGER"].filter(
+        (n) => !names.has(n),
+      );
+    }
+    log("Service inventory " + JSON.stringify(report));
+  }
+}
 async function target(env, projectId, api) {
   requireCheck(env.projectId === projectId, "Wrong project.");
   const services = env.serviceInstances.edges.map((e) => e.node);
-  const matches = services.filter(
-    (s) => s.serviceName === "kairo-relay" && s.service.name === "kairo-relay",
+  requireCheck(
+    !env.serviceInstances.pageInfo?.hasNextPage &&
+      !env.volumeInstances.pageInfo?.hasNextPage,
+    "Incomplete Railway inventory.",
   );
+  const matches = services.filter(candidate);
   if (!matches.length) {
-    const near = (name) =>
-      name.toLowerCase().replace(/[^a-z0-9]/g, "") === "kairorelay";
-    if (services.some((s) => near(s.service.name) || near(s.serviceName)))
-      throw new Stop(
-        "Relay name differs in spelling, case or service instance. Confirm both names are exactly kairo-relay and apply staged changes.",
-      );
     const project = (await api("projectServices", { projectId })).project;
     const names = project.services.edges.map((e) => e.node.name);
     if (names.includes("kairo-relay"))
@@ -105,6 +140,10 @@ async function target(env, projectId, api) {
     "Multiple or incomplete relay instances. Check service identity.",
   );
   const s = matches[0];
+  requireCheck(
+    near(s.service.name) && near(s.serviceName),
+    "Relay and instance names disagree. No changes made.",
+  );
   const volumes = env.volumeInstances.edges
     .map((e) => e.node)
     .filter((v) => v.serviceId === s.serviceId);
@@ -147,22 +186,17 @@ export async function run(
       projectId,
       api,
     );
-  const s = await inspect();
+  const env = (await api("inventory", { environmentId })).environment;
+  requireCheck(env.projectId === projectId, "Wrong project.");
   const settings = (await api("settings", { environmentId })).environment
     .variables;
+  if (mode === "check") describe(env, settings, log);
+  const s = await target(env, projectId, api);
   const names = new Set(
     settings.edges
       .filter((e) => e.node.serviceId === s.serviceId)
       .map((e) => e.node.name),
   );
-  const required = [
-    "SESSION_ENGINE",
-    "SESSION_PLAYER",
-    "SESSION_ORIGIN",
-    "SESSION_SPONSOR_ADDRESS",
-    "SEPOLIA_RPC_URL",
-    "SESSION_SPONSOR_KEY",
-  ];
   const missing = required.filter((name) => !names.has(name));
   if (missing.length && settings.pageInfo.hasNextPage)
     throw new Stop(
