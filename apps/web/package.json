@@ -24,8 +24,13 @@
     "@zama-fhe/relayer-sdk": "0.4.1"
   },
   "devDependencies": {
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/three": "0.187.0"
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
