@@ -1,0 +1,21 @@
+{
+  "name": "kairo-supabase-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test --test-isolation=none test/relay.test.mjs",
+    "test:db": "node --test --test-isolation=none test/db.test.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.17.0"
+  },
+  "overrides": {
+    "ethers": {
+      "ws": "8.23.1"
+    }
+  }
+}
