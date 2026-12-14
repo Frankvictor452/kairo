@@ -32,6 +32,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
       - run: npm test
       - run: npm run test:db
         env:
