@@ -1,0 +1,60 @@
+name: Session engine Sepolia
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        options: [preflight, deploy, verify]
+        default: preflight
+      address:
+        description: Existing V2 address for verification only
+        type: string
+      approval:
+        description: Approved predictedAddress@sponsorAddress@200000000000000 for deploy only
+        type: string
+      commit:
+        description: Reviewed main SHA for deployment only
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: kairo-sepolia
+  cancel-in-progress: false
+jobs:
+  session:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Frankvictor452/kairo'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.operation == 'deploy' && 'session-deploy' || 'session-read' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          npm ci --include=dev
+          npm run typecheck
+          npm test
+      - name: Run selected operation
+        working-directory: chain
+        env:
+          SESSION_MODE: ${{ inputs.operation }}
+          SESSION_ENGINE: ${{ inputs.address }}
+          SESSION_APPROVAL: ${{ inputs.approval }}
+          SESSION_COMMIT: ${{ inputs.commit }}
+          SESSION_SPONSOR_ADDRESS: ${{ vars.SESSION_SPONSOR_ADDRESS }}
+          SEPOLIA_DEPLOYER_ADDRESS: ${{ secrets.SEPOLIA_DEPLOYER_ADDRESS }}
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          ETHERSCAN_API_KEY: ${{ inputs.operation == 'verify' && secrets.ETHERSCAN_API_KEY || '' }}
+          SEPOLIA_DEPLOYER_KEY: ${{ inputs.operation == 'deploy' && secrets.SESSION_DEPLOYER_KEY || '' }}
+        run: |
+          set -eu
+          : "${SEPOLIA_RPC_URL:?missing RPC}" "${SESSION_SPONSOR_ADDRESS:?missing public sponsor}"
+          if [[ "$SESSION_MODE" != verify ]]; then : "${SEPOLIA_DEPLOYER_ADDRESS:?missing deployer}"; fi
+          if [[ "$SESSION_MODE" == verify ]]; then : "${ETHERSCAN_API_KEY:?missing explorer key}" "${SESSION_ENGINE:?missing address}"; fi
+          if [[ "$SESSION_MODE" == deploy ]]; then : "${SEPOLIA_DEPLOYER_KEY:?missing environment key}"; fi
+          npx hardhat run scripts/sessionSepolia.ts --network sepolia --no-compile

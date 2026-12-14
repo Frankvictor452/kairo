@@ -7,7 +7,7 @@ import {
   toHex,
   serializeSignature,
 } from "viem";
-import { sessionKey, pilot } from "../chain/session.mts";
+import { pilotFees, sessionKey, pilot } from "../chain/session.mts";
 import { fresh } from "./rules.mts";
 import { reconcile } from "../chain/journal.mts";
 
@@ -82,4 +82,9 @@ test("combined entry reconciles only with a confirmed first crossing", () => {
   const entry = [1n, 1, 2] as const;
   assert.equal(reconcile(entry, entry, { ...fresh, room: 1 }).room, 2);
   assert.throws(() => reconcile(entry, [2n, 1, 3], { ...fresh, room: 1 }));
+});
+test("pilot asks for at most 0.0001 ETH per owner write", () => {
+  assert.equal(pilotFees(4000000n, 12000000n, 1n).maxFeePerGas, 25000000n);
+  assert.throws(() => pilotFees(4000001n, 12000000n, 1n));
+  assert.throws(() => pilotFees(1n, null, 1n));
 });

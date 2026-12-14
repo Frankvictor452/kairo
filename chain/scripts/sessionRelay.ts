@@ -1,6 +1,6 @@
 // Standalone, single-writer Sepolia pilot. Never imported by the browser.
 import { createServer } from "node:http";
-import { open, readFile } from "node:fs/promises";
+import { open, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
@@ -17,9 +17,18 @@ export const limits = {
   maxFeePerGas: 100000000n,
   maxPriorityFeePerGas: 1000000n,
 };
-export async function reserve(directory: string, id: string, hash: string) {
+export async function reserve(
+  directory: string,
+  id: string,
+  hash: string,
+  receipt = false,
+) {
   assert.match(id, /^0x[0-9a-f]{40}-[0-9]{1,2}$/);
-  const file = await open(join(directory, id), "wx", 0o600);
+  const file = await open(
+    join(directory, receipt ? id + ".receipt" : id),
+    "wx",
+    0o600,
+  );
   try {
     await file.writeFile(hash);
     await file.sync();
@@ -34,17 +43,50 @@ export async function reserve(directory: string, id: string, hash: string) {
   }
 }
 
+export function pilotSlot(allowed: string, player: string, nonce: number) {
+  assert(
+    getAddress(player) === allowed &&
+      Number.isInteger(nonce) &&
+      nonce >= 1 &&
+      nonce <= 5,
+  );
+  return allowed.toLowerCase() + "-" + nonce;
+}
+
+export function throttle() {
+  let since = 0,
+    count = 0;
+  return (time: number) => {
+    if (time - since >= 60000) {
+      since = time;
+      count = 0;
+    }
+    return ++count <= 20;
+  };
+}
+
 async function start() {
   const env = process.env;
   assert.equal(env.SESSION_RELAY_ENABLED, "approved-sepolia");
   const address = getAddress(env.SESSION_ENGINE!);
   const directory = env.SESSION_LEDGER!;
   assert(directory.startsWith("/"));
-  const players = new Set(
-    env.SESSION_PLAYERS!.split(",").map((a) => getAddress(a.trim())),
-  );
-  const rpc = new JsonRpcProvider(env.SEPOLIA_RPC_URL!);
+  const playerAddress = getAddress(env.SESSION_PLAYER!);
+  const origin = env.SESSION_ORIGIN!;
+  assert(new URL(origin).origin === origin && origin.startsWith("https://"));
+  assert(env.SEPOLIA_RPC_URL?.startsWith("https://"));
+  const allow = throttle();
+  const rpc = new JsonRpcProvider(env.SEPOLIA_RPC_URL!, undefined, {
+    cacheTimeout: -1,
+    batchMaxCount: 1,
+  });
   const signer = new Wallet(env.SESSION_SPONSOR_KEY!, rpc);
+  assert(signer.address !== playerAddress);
+  const ledgerIdentity = address + "@" + signer.address + "@" + playerAddress;
+  assert.equal(
+    (await readFile(join(directory, "identity"), "utf8")).trim().toLowerCase(),
+    ledgerIdentity.toLowerCase(),
+  );
   const artifact = JSON.parse(
     await readFile(
       join(
@@ -65,15 +107,47 @@ async function start() {
     assert.equal(await game.confidentialProtocolId(), 10001n);
   };
   await verify();
+  // Recover confirmed receipts after restart without ever sending again.
+  async function reconcile() {
+    const files = await readdir(directory);
+    for (const id of files.filter((file) =>
+      /^0x[a-f0-9]{40}-[1-5]$/.test(file),
+    )) {
+      if (files.includes(id + ".receipt")) continue;
+      const hash = await readFile(join(directory, id), "utf8");
+      assert(isHexString(hash, 32));
+      const r = await rpc.getTransactionReceipt(hash);
+      if (!r || (await r.confirmations()) < 2) continue;
+      assert(
+        r.from === signer.address &&
+          r.to === address &&
+          r.fee <= limits.gasLimit * limits.maxFeePerGas,
+      );
+      assert.equal((await rpc.getBlock(r.blockNumber))?.hash, r.blockHash);
+      await reserve(
+        directory,
+        id,
+        JSON.stringify({
+          hash,
+          block: r.blockNumber,
+          blockHash: r.blockHash,
+          status: r.status,
+          gas: r.gasUsed.toString(),
+          wei: r.fee.toString(),
+        }),
+        true,
+      );
+    }
+  }
+  await reconcile();
+  setInterval(
+    () => void reconcile().catch(() => console.error("Check sponsor ledger")),
+    30000,
+  );
   async function submit(body: string) {
     const { player, nonce, handle, proof, v, r, s } = JSON.parse(body);
-    assert(players.has(getAddress(player)));
-    assert(
-      Number.isInteger(nonce) &&
-        nonce >= 1 &&
-        nonce <= 19 &&
-        [1, 2, 3, 4, 5].includes(nonce % 7),
-    );
+    const slot = pilotSlot(playerAddress, player, nonce);
+    assert(!(await readdir(directory)).includes(slot));
     assert(
       isHexString(handle, 32) &&
         isHexString(proof, true) &&
@@ -85,11 +159,15 @@ async function start() {
     const block = await rpc.getBlock("latest");
     assert(
       block?.baseFeePerGas &&
+        Math.abs(block.timestamp - Date.now() / 1000) < 180 &&
         block.baseFeePerGas * 2n + limits.maxPriorityFeePerGas <=
           limits.maxFeePerGas,
     );
     const grant = await game.sessions(player);
     assert(grant.expires > BigInt(block.timestamp + 60));
+    // Full simulation authenticates the scoped signature and encrypted proof
+    // against current contract state before reservation or sponsor signing.
+    await game.play.staticCall(...args, limits);
     const gas = await game.play.estimateGas(...args, limits);
     assert(gas * 12n <= limits.gasLimit * 10n);
     assert(
@@ -108,22 +186,32 @@ async function start() {
     });
     const hash = keccak256(raw);
     // Burn the slot even on ambiguous submission. Never replace or retry a signed send.
-    await reserve(
-      directory,
-      getAddress(player).toLowerCase() + "-" + nonce,
-      hash,
-    );
+    await reserve(directory, slot, hash);
     await rpc.broadcastTransaction(raw);
     return hash;
   }
   let busy = false;
   createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    if (req.headers.origin !== origin || req.url !== "/session") {
+      res.writeHead(403).end();
+      return;
+    }
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "POST");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.writeHead(204).end();
+      return;
+    }
+    if (!allow(Date.now())) {
+      res.writeHead(429).end();
+      return;
+    }
     if (
       busy ||
       req.method !== "POST" ||
-      req.url !== "/session" ||
-      req.headers.origin !== "https://playkairo.vercel.app" ||
       req.headers["content-type"] !== "application/json"
     ) {
       res.writeHead(403).end();
