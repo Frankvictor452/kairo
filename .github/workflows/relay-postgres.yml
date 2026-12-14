@@ -1,0 +1,39 @@
+name: Isolated PostgreSQL relay tests
+on:
+  pull_request:
+    paths: ["relay/**", ".github/workflows/relay-postgres.yml"]
+  push:
+    branches: [feat/supabase-relay]
+    paths: ["relay/**", ".github/workflows/relay-postgres.yml"]
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: relay_ci
+          POSTGRES_PASSWORD: ci-disposable
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d relay_ci" --health-interval 4s --health-timeout 4s --health-retries 10
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:db
+        env:
+          KAIRO_DISPOSABLE_DB: "yes"
+          PGPASSWORD: ci-disposable
