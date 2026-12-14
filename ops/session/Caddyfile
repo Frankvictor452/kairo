@@ -1,0 +1,14 @@
+{$KAIRO_RELAY_HOST} {
+    @route path /session
+    handle @route {
+        request_body {
+            max_size 20KB
+        }
+        reverse_proxy 127.0.0.1:8787 {
+            transport http {
+                response_header_timeout 35s
+            }
+        }
+    }
+    respond 404
+}

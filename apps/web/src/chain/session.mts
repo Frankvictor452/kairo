@@ -120,3 +120,16 @@ export async function submitStep(
     );
   }
 }
+
+// Pilot requests only. A wallet may edit fees, so still check its final display.
+export function pilotFees(gas: bigint, base: bigint | null, tip: bigint) {
+  if (!base || base < 0n || tip < 0n || gas <= 0n)
+    throw new ConnectionError("Missing Sepolia fee quote.");
+  const maxPriorityFeePerGas = tip > 1000000n ? tip : 1000000n;
+  const maxFeePerGas = base * 2n + maxPriorityFeePerGas;
+  if (gas * maxFeePerGas > 100000000000000n)
+    throw new ConnectionError(
+      "Fees exceed the pilot budget. Wait for lower gas.",
+    );
+  return { maxPriorityFeePerGas, maxFeePerGas };
+}
