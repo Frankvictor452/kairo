@@ -1,10 +1,9 @@
+import { bounded, verifiedClient, verifyRuntime } from "./engine.mts";
 import { selectWallet } from "./connect";
 import { ConnectionError, type Choice } from "./wallet.mts";
 import {
   custom,
-  createPublicClient,
   createWalletClient,
-  keccak256,
   parseAbi,
   toHex,
   zeroHash,
@@ -30,17 +29,24 @@ type SDK = typeof import("@zama-fhe/relayer-sdk/bundle");
 
 let loaded: Promise<SDK> | undefined;
 function load() {
-  return (loaded ??= new Promise<SDK>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.type = "module";
-    script.src = "/load-sdk.js";
-    script.onload = () =>
-      resolve((window as unknown as Window & { kairoSDK: SDK }).kairoSDK);
-    script.onerror = reject;
-    document.head.append(script);
-  }).then(async (sdk) => {
-    await sdk.initSDK({ thread: 2 });
-    return sdk;
+  return (loaded ??= bounded(
+    new Promise<SDK>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = "/load-sdk.js";
+      script.onload = () =>
+        resolve((window as unknown as Window & { kairoSDK: SDK }).kairoSDK);
+      script.onerror = reject;
+      document.head.append(script);
+    }).then(async (sdk) => {
+      await sdk.initSDK({ thread: 2 });
+      return sdk;
+    }),
+    30000,
+    "Zama files did not load. Check your connection and retry.",
+  ).catch((e) => {
+    loaded = undefined;
+    throw e;
   }));
 }
 const address = getAddress(meta.address);
@@ -56,63 +62,104 @@ export async function open(
   restore: boolean,
   pair: (uri: string) => void,
 ) {
-  const { provider, account, end } = await selectWallet(choice, restore, pair);
-  const transport = custom(provider, { retryCount: 0 });
-  const wallet = createWalletClient({ account, chain: sepolia, transport });
-  const rpc = createPublicClient({ chain: sepolia, transport, cacheTime: 0 });
-  if ((await rpc.getChainId()) !== meta.chainId) {
-    notify("Switch to Ethereum Sepolia");
-    await wallet.switchChain({ id: sepolia.id });
-  }
+  let pairing = true;
+  const { provider, account, end, current } = await bounded(
+    selectWallet(choice, restore, (u) => {
+      if (pairing) pair(u);
+    }),
+    restore ? 20000 : 180000,
+    "Wallet connection timed out. Reconnect your wallet.",
+  ).finally(() => {
+    pairing = false;
+    pair("");
+  });
+  const wallet = createWalletClient({
+    account,
+    chain: sepolia,
+    transport: custom(provider, { retryCount: 0 }),
+  });
   let active = true;
-  function close() {
+  function invalidate() {
+    if (!active) return;
     active = false;
-    provider.removeListener("disconnect", reset);
-    provider.removeListener("accountsChanged", reset);
-    provider.removeListener("chainChanged", reset);
+    reset();
   }
-  provider.on("disconnect", reset);
-  provider.on("accountsChanged", reset);
-  provider.on("chainChanged", reset);
-  const game = { address, abi, account };
-  const status = (blockNumber?: bigint) =>
-    rpc.readContract({
-      ...game,
-      functionName: "status",
-      blockNumber,
-    }) as Promise<Status>;
-  async function verify() {
-    check(
-      active &&
-        (await rpc.getChainId()) === meta.chainId &&
-        getAddress((await wallet.getAddresses())[0]) === account,
+  function chainChanged(value: string) {
+    if (Number(value) !== meta.chainId) invalidate();
+  }
+  function accountsChanged(accounts: string[]) {
+    if (accounts[0]?.toLowerCase() !== account.toLowerCase()) invalidate();
+  }
+  provider.on("disconnect", invalidate);
+  provider.on("accountsChanged", accountsChanged);
+  provider.on("chainChanged", chainChanged);
+  async function disconnect() {
+    active = false;
+    provider.removeListener("disconnect", invalidate);
+    provider.removeListener("accountsChanged", accountsChanged);
+    provider.removeListener("chainChanged", chainChanged);
+    await bounded(end(), 8000, "Wallet did not confirm disconnect.").catch(
+      () => {},
     );
-    const code = await rpc.getCode({ address });
-    if (!code || keccak256(code) !== meta.runtimeHash)
-      throw new ConnectionError(
-        "Sepolia engine verification failed. Check the network and RPC.",
+  }
+  async function checkWallet(switchIfNeeded = false) {
+    const chainId = await bounded(
+      wallet.getChainId(),
+      8000,
+      "Wallet network check timed out. Reopen the wallet and retry.",
+    );
+    if (chainId !== meta.chainId && switchIfNeeded) {
+      notify("Switch to Ethereum Sepolia");
+      await bounded(
+        wallet.switchChain({ id: sepolia.id }),
+        60000,
+        "Network switch timed out. Select Sepolia in your wallet and retry.",
       );
-    check(
-      Number(
-        await rpc.readContract({
-          ...game,
-          functionName: "confidentialProtocolId",
-        }),
-      ) === meta.protocolId &&
-        Number(
-          await rpc.readContract({ ...game, functionName: "LEVEL_LIMIT" }),
-        ) === 500,
+    }
+    const [actual, addresses] = await bounded(
+      Promise.all([wallet.getChainId(), wallet.getAddresses()]),
+      8000,
+      "Wallet did not respond. Reopen it and retry.",
     );
+    if (actual !== meta.chainId)
+      throw new ConnectionError(
+        "Select Ethereum Sepolia (11155111) in your wallet, then retry.",
+      );
+    if (!active || !current() || addresses[0] !== account)
+      throw new ConnectionError(
+        "Wallet account changed. Disconnect and reconnect.",
+      );
   }
-  try {
-    notify("Checking Sepolia engine");
-    await verify();
-    notify("Loading Zama • preparing keys");
-    const lib = await load();
-    const sdk = await lib.createInstance({
-      ...lib.SepoliaConfig,
-      network: provider,
+  async function initialize() {
+    notify("Checking wallet and Sepolia network");
+    await checkWallet(true);
+    const { rpc, url } = await verifiedClient(notify);
+    const game = { address, abi, account };
+    const status = (blockNumber?: bigint) =>
+      rpc.readContract({
+        ...game,
+        functionName: "status",
+        blockNumber,
+      }) as Promise<Status>;
+    async function verify() {
+      await checkWallet();
+      await verifyRuntime(rpc);
+    }
+    notify("Initializing Zama SDK");
+    const sdk = await bounded(
+      load().then((lib) =>
+        lib.createInstance({ ...lib.SepoliaConfig, network: url }),
+      ),
+      45000,
+      "Zama startup timed out. Check your connection and retry.",
+    ).catch((e) => {
+      if (e instanceof ConnectionError) throw e;
+      throw new ConnectionError(
+        "Zama startup failed. Check browser isolation and relayer access, then retry.",
+      );
     });
+    const lib = await load();
+    await checkWallet();
     const keys = sdk.generateKeypair();
     let start = 0,
       signature: Hex | undefined;
@@ -153,36 +200,44 @@ export async function open(
         );
         notify("Sign private read • no gas");
         check(active);
-        signature = await wallet.signTypedData({
-          domain: {
-            ...domain,
-            chainId: meta.chainId,
-            verifyingContract: getAddress(domain.verifyingContract),
-          },
-          types: {
-            UserDecryptRequestVerification: [
-              ...types.UserDecryptRequestVerification,
-            ],
-          },
-          primaryType: "UserDecryptRequestVerification",
-          message: {
-            ...message,
-            startTimestamp: BigInt(message.startTimestamp),
-            durationDays: BigInt(message.durationDays),
-          },
-        });
+        signature = await bounded(
+          wallet.signTypedData({
+            domain: {
+              ...domain,
+              chainId: meta.chainId,
+              verifyingContract: getAddress(domain.verifyingContract),
+            },
+            types: {
+              UserDecryptRequestVerification: [
+                ...types.UserDecryptRequestVerification,
+              ],
+            },
+            primaryType: "UserDecryptRequestVerification",
+            message: {
+              ...message,
+              startTimestamp: BigInt(message.startTimestamp),
+              durationDays: BigInt(message.durationDays),
+            },
+          }),
+          120000,
+          "Read signature timed out. Check the wallet and retry.",
+        );
       }
       notify("Deciphering your report");
       check(active);
-      const result = await sdk.userDecrypt(
-        handles.map((handle) => ({ handle, contractAddress: address })),
-        keys.privateKey,
-        keys.publicKey,
-        signature,
-        [address],
-        account,
-        start,
-        1,
+      const result = await bounded(
+        sdk.userDecrypt(
+          handles.map((handle) => ({ handle, contractAddress: address })),
+          keys.privateKey,
+          keys.publicKey,
+          signature,
+          [address],
+          account,
+          start,
+          1,
+        ),
+        45000,
+        "Decryption timed out. Check your connection and retry.",
       );
       return handles.map((h) => result[h]);
     }
@@ -199,6 +254,7 @@ export async function open(
       const r = await rpc.waitForTransactionReceipt({
         hash,
         confirmations: 2,
+        timeout: 180000,
         onReplaced: ({ transactionReceipt: t }) =>
           ledger.record(t.transactionHash),
       });
@@ -218,6 +274,7 @@ export async function open(
     }
     async function read(previous?: Profile): Promise<Profile> {
       await verify();
+      notify("Reading confirmed player state");
       const pending = ledger.pending();
       const confirmed = pending ? await receipt(pending) : null;
       const block = confirmed?.blockNumber ?? (await rpc.getBlockNumber()) - 1n;
@@ -304,14 +361,7 @@ export async function open(
       account,
       act: (p: Profile, c?: number) => ledger.guard(p, status, () => act(p, c)),
       read,
-      disconnect: async () => {
-        close();
-        await end();
-      },
     };
-  } catch (e) {
-    close();
-    if (choice === "remote" && !restore) await end().catch(() => {});
-    throw e;
   }
+  return { account, initialize, checkWallet, disconnect };
 }

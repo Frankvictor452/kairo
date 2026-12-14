@@ -122,3 +122,12 @@ test("Reown configuration uses the public fallback for missing or blank values a
     "deployment-override",
   );
 });
+
+import { bounded } from "../chain/engine.mts";
+test("an unresponsive engine read releases the connection flow on timeout", async () => {
+  await assert.rejects(
+    bounded(new Promise(() => {}), 10, "Engine timeout"),
+    /Engine timeout/,
+  );
+  assert.equal(await bounded(Promise.resolve("retry"), 50, "timeout"), "retry");
+});
