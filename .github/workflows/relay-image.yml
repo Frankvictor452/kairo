@@ -1,0 +1,75 @@
+name: Relay container
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/publish-relay, main]
+    paths:
+      - .github/workflows/relay-image.yml
+      - ops/session/Dockerfile*
+      - ops/session/smoke.sh
+      - chain/scripts/sessionRelay.ts
+      - chain/contracts/**
+      - chain/hardhat.config.ts
+      - chain/tsconfig.json
+      - "**/package.json"
+      - package-lock.json
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/frankvictor452/kairo-relay
+jobs:
+  publish:
+    if: github.repository == 'Frankvictor452/kairo' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/publish-relay')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build amd64 and test offline
+        run: |
+          docker build --platform linux/amd64 -f ops/session/Dockerfile -t relay:tested \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          bash ops/session/smoke.sh relay:tested
+      - name: Publish tested image
+        id: publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io' EXIT
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$IMAGE:sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag relay:tested "$tag"
+          docker push "$tag" | tee "$RUNNER_TEMP/push.log"
+          digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.log" | cut -d' ' -f2)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$tag" "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+  anonymous:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 8
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - name: Pull digest with empty Docker credentials on a fresh runner
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          for attempt in {1..20}; do
+            if docker pull --platform linux/amd64 "$IMAGE@$DIGEST"; then
+              echo "Verified anonymous pull of $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Set kairo-relay package visibility to public, then rerun this failed job."
+          exit 1

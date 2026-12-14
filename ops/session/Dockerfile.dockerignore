@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!apps/web/package.json
+!chain/package.json
+!chain/tsconfig.json
+!chain/hardhat.config.ts
+!chain/contracts/*.sol
+!chain/scripts/sessionRelay.ts
