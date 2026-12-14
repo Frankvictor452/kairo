@@ -3,7 +3,11 @@ import test from "node:test";
 import { client, run, image } from "./railway.mjs";
 
 function fixture() {
-  const service = { serviceName: "kairo-relay", serviceId: "relay" };
+  const service = {
+    service: { name: "kairo-relay" },
+    serviceName: "kairo-relay",
+    serviceId: "relay",
+  };
   const volume = { serviceId: "relay", mountPath: "/data", volumeId: "disk" };
   const scope = { projectId: "project", environmentId: "env" };
   const calls = [];
@@ -12,13 +16,35 @@ function fixture() {
     switch (op) {
       case "scope":
         return { projectToken: scope };
+      case "settings":
+        return {
+          environment: {
+            variables: {
+              pageInfo: { hasNextPage: false },
+              edges: [
+                "SESSION_ENGINE",
+                "SESSION_PLAYER",
+                "SESSION_ORIGIN",
+                "SESSION_SPONSOR_ADDRESS",
+                "SEPOLIA_RPC_URL",
+                "SESSION_SPONSOR_KEY",
+              ].map((name) => ({ node: { serviceId: "relay", name } })),
+            },
+          },
+        };
       case "inventory":
         return {
           environment: {
             projectId: "project",
             serviceInstances: {
               edges: [
-                { node: { serviceName: "kairoweb", serviceId: "web" } },
+                {
+                  node: {
+                    service: { name: "kairoweb" },
+                    serviceName: "kairoweb",
+                    serviceId: "web",
+                  },
+                },
                 { node: { ...service } },
               ],
             },
@@ -81,7 +107,7 @@ const health = (mode) => async (url, init) => {
 test("check is read-only", async () => {
   const { calls, api } = fixture();
   await run("check", api);
-  assert.deepEqual(calls, ["scope", "inventory", "domains"]);
+  assert.deepEqual(calls, ["scope", "inventory", "settings", "domains"]);
 });
 test("deploy only changes the named relay and verifies health and CORS", async () => {
   const { calls, api } = fixture();
@@ -89,6 +115,7 @@ test("deploy only changes the named relay and verifies health and CORS", async (
   assert.deepEqual(calls, [
     "scope",
     "inventory",
+    "settings",
     "domains",
     "guard",
     "configure",
@@ -134,4 +161,34 @@ test("project auth stays in headers and provider errors stay out of logs", async
     api("scope"),
     (e) => !e.message.includes("test-only") && e.message.includes("trial"),
   );
+});
+test("distinguishes project service from missing environment instance", async () => {
+  const { api, calls } = fixture();
+  const lookup = async (op, args) => {
+    if (op === "projectServices")
+      return {
+        project: {
+          services: { edges: [{ node: { name: "kairo-relay", id: "relay" } }] },
+        },
+      };
+    const data = await api(op, args);
+    if (op === "inventory") data.environment.serviceInstances.edges.pop();
+    return data;
+  };
+  await assert.rejects(run("deploy", lookup), /selected environment lacks/);
+  assert(!calls.includes("guard"));
+});
+test("only reports missing relay variable names and never reads values", async () => {
+  const { api, calls } = fixture();
+  const lookup = async (op, args) => {
+    const data = await api(op, args);
+    if (op === "settings")
+      data.environment.variables.edges.at(-1).node.serviceId = "web";
+    return data;
+  };
+  await assert.rejects(
+    run("deploy", lookup),
+    /Missing service settings: SESSION_SPONSOR_KEY/,
+  );
+  assert(!calls.includes("guard"));
 });
