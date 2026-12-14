@@ -1,0 +1,34 @@
+name: Railway relay preflight
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        default: check
+        options: [check, deploy]
+permissions:
+  contents: read
+concurrency:
+  group: railway-relay
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'Frankvictor452/kairo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: railway-preflight
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test --test-isolation=none ops/session/railway.test.mjs
+      - name: Manage only the existing preflight relay
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          MODE: ${{ inputs.operation }}
+        run: node ops/session/railway.mjs "$MODE"
