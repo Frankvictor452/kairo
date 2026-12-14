@@ -105,7 +105,8 @@ export function rejected(e: unknown): boolean {
   return (
     !!e &&
     typeof e === "object" &&
-    (("code" in e && e.code === 4001) || ("cause" in e && rejected(e.cause)))
+    (("code" in e && [4001, 5000, 5001, 5002, 5003].includes(Number(e.code))) ||
+      ("cause" in e && rejected(e.cause)))
   );
 }
 // Independent public training exercise. No encryption or persistence.

@@ -73,8 +73,11 @@ try {
       "https://link.metamask.io/dapp/kairo.test/",
     );
     if (mobile) await p.screenshot({ path: "/tmp/wallet-https.png" });
-    const connect = () =>
-      p.locator(".dialog").getByText("Connect wallet").click();
+    const connect = async () => {
+      await p.locator(".dialog").getByText("Connect wallet").click();
+      await p.getByText("WalletConnect · Mobile or QR").waitFor();
+      await p.getByText("Browser wallet", { exact: true }).click();
+    };
     await connect();
     await p.getByText("Trail interrupted").waitFor();
     console.log(
@@ -96,6 +99,15 @@ try {
     assert.equal(Number(switched), 11155111);
     assert(calls.includes("eth_getCode"));
     assert(!calls.some((x) => /send|sign/i.test(x)));
+    await p.evaluate(() => localStorage.setItem("kairo.wallet.v1", "injected"));
+    await p.reload();
+    await p.getByText("Wallet expired", { exact: true }).waitFor();
+    const resumed = await p.evaluate(() => window.calls);
+    assert(
+      resumed.includes("eth_getCode") &&
+        !resumed.includes("eth_requestAccounts"),
+    );
+    console.log("Restored provider rechecked and rejected mismatched runtime");
     await p.close();
   }
 } finally {

@@ -344,3 +344,50 @@ header small {
   justify-content: center;
   color: var(--gold);
 }
+.pairing {
+  width: min(660px, 94vw);
+  display: grid;
+  grid-template-columns: minmax(150px, 42%) 1fr;
+  align-items: center;
+  gap: 4%;
+  padding: 16px 22px;
+}
+.pairing svg {
+  width: 100%;
+  height: auto;
+  justify-self: center;
+}
+.pairing h2 {
+  font-size: 1.15em;
+  margin: 4px 0;
+}
+.pairing a {
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid #473824;
+  text-decoration: none;
+}
+.pairing p {
+  font-size: 16px;
+  line-height: 1.12;
+}
+.pairing button:not(.close) {
+  min-height: 42px;
+  margin-top: 4px;
+}
+.waiting button {
+  margin-left: 12px;
+}
+@media (max-height: 385px) {
+  .pairing {
+    padding: 8px 18px;
+  }
+  .pairing h2 {
+    display: none;
+  }
+  .pairing p {
+    margin: 4px 0;
+  }
+}

@@ -6,7 +6,7 @@ A mobile-first 3D adventure in development for the Zama Developer Program Mainne
 
 [Production screenshot gallery and test boundaries](docs/PLAYTEST.md)
 
-Choose **Play adventure → Offline practice** for a self-contained training run with public sample clues. Select **Connect wallet** for the experimental Ethereum Sepolia path. A new live player needs eight gas-paying transactions and a private read authorization. Never import keys into the game. See the [browser guide](docs/FRONTEND.md) and [deployment instructions](docs/DEPLOYMENT.md).
+Choose **Play adventure → Offline practice** for a self-contained training run with public sample clues. Select **Connect wallet** for a browser extension or WalletConnect. Mobile visitors can pair from Chrome or Safari. Desktop visitors can scan the QR with their phone. [Set the Reown project ID at build time](docs/DEPLOYMENT.md#enable-walletconnect). A new live player needs eight gas-paying transactions and a private read authorization. Never import keys into the game. See the [browser guide](docs/FRONTEND.md) and [deployment instructions](docs/DEPLOYMENT.md).
 
 ![Sunken Pass menu](docs/screens/menu.png)
 
@@ -33,3 +33,5 @@ Open http://localhost:3000 in landscape. No environment variables or wallet requ
 - [FHE design](docs/FHE.md) · [Security](docs/SECURITY.md) · [Roadmap](docs/TASKS.md) · [Contributor rules](AGENTS.md)
 
 MIT for repository code. Dependencies and fonts retain their own licenses.
+
+WalletConnect integration · Portions © 2025 Reown, Inc. All Rights Reserved. See the [WalletConnect Community License](apps/web/public/walletconnect-license.txt).
