@@ -1,3 +1,10 @@
+// Public application identifier. Restrict its allowed origins in Reown.
+export function resolveProjectId(value?: string) {
+  return value?.trim() || "fcaa3f35a08c0dd60e7cc1bf118d0dce";
+}
+export const projectId = resolveProjectId(
+  process.env.NEXT_PUBLIC_REOWN_PROJECT_ID,
+);
 export type Choice = "injected" | "remote";
 export const home = "https://play-kairo.vercel.app/";
 export const preference = "kairo.wallet.v1";

@@ -75,7 +75,10 @@ try {
     if (mobile) await p.screenshot({ path: "/tmp/wallet-https.png" });
     const connect = async () => {
       await p.locator(".dialog").getByText("Connect wallet").click();
-      await p.getByText("WalletConnect · Mobile or QR").waitFor();
+      const remote = p.getByText("WalletConnect · Mobile or QR");
+      await remote.waitFor();
+      assert(await remote.isEnabled());
+      assert.equal(await p.getByText(/Reown ID missing/).count(), 0);
       await p.getByText("Browser wallet", { exact: true }).click();
     };
     await connect();

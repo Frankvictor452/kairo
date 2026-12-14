@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { createWalletClient, custom } from "viem";
 import { sepolia } from "viem/chains";
 import { authorize } from "../chain/remote.mts";
-import { links, savedChoice } from "../chain/wallet.mts";
+import { links, savedChoice, resolveProjectId } from "../chain/wallet.mts";
 import { rejected } from "./rules.mts";
 const uri = "wc:" + "a".repeat(64) + "@2?relay-protocol=irn&fixture=offline";
 const account = "0x1111111111111111111111111111111111111111";
@@ -112,4 +112,13 @@ test("Viem routes message and typed data requests to the selected offline relay"
   );
   assert(calls.includes("personal_sign"));
   assert(calls.includes("eth_signTypedData_v4"));
+});
+
+test("Reown configuration uses the public fallback for missing or blank values and honors overrides", () => {
+  assert.match(resolveProjectId(), /^[a-f0-9]{32}$/);
+  assert.equal(resolveProjectId("  "), resolveProjectId());
+  assert.equal(
+    resolveProjectId("  deployment-override  "),
+    "deployment-override",
+  );
 });
