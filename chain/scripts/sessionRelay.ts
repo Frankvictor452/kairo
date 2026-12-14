@@ -1,4 +1,5 @@
 // Standalone, single-writer Sepolia pilot. Never imported by the browser.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { open, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -65,9 +66,82 @@ export function throttle() {
   };
 }
 
+export function relayServer(
+  origin: string,
+  engine: string,
+  sponsor: string,
+  volumeId: string,
+  submit?: (body: string) => Promise<string>,
+) {
+  const allow = throttle();
+  let busy = false;
+  return createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(
+        JSON.stringify({
+          mode: submit ? "active" : "preflight",
+          origin,
+          engine,
+          sponsor,
+          volumeId,
+        }),
+      );
+      return;
+    }
+    if (req.headers.origin !== origin || req.url !== "/session") {
+      res.writeHead(403).end();
+      return;
+    }
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "POST");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.writeHead(204).end();
+      return;
+    }
+    if (!submit) {
+      res.writeHead(503).end();
+      return;
+    }
+    if (!allow(Date.now())) {
+      res.writeHead(429).end();
+      return;
+    }
+    if (
+      busy ||
+      req.method !== "POST" ||
+      req.headers["content-type"] !== "application/json"
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    busy = true;
+    try {
+      let body = "";
+      req.setTimeout(5000, () => req.destroy());
+      for await (const chunk of req) {
+        body += chunk;
+        assert(body.length <= 20000);
+      }
+      req.setTimeout(0);
+      const hash = await submit(body);
+      res
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify({ hash }));
+    } catch {
+      res.writeHead(409).end();
+    } finally {
+      busy = false;
+    }
+  });
+}
+
 async function start() {
   const env = process.env;
-  assert.equal(env.SESSION_RELAY_ENABLED, "approved-sepolia");
+  const preflight = env.SESSION_RELAY_ENABLED === "preflight";
+  assert(preflight || env.SESSION_RELAY_ENABLED === "approved-sepolia");
   const address = getAddress(env.SESSION_ENGINE!);
   const directory = env.SESSION_LEDGER!;
   assert(directory.startsWith("/"));
@@ -75,7 +149,13 @@ async function start() {
   const origin = env.SESSION_ORIGIN!;
   assert(new URL(origin).origin === origin && origin.startsWith("https://"));
   assert(env.SEPOLIA_RPC_URL?.startsWith("https://"));
-  const allow = throttle();
+  assert(new URL(origin).hostname.includes("."));
+  const railway = !!env.RAILWAY_SERVICE_ID;
+  if (railway) {
+    assert.equal(env.RAILWAY_VOLUME_MOUNT_PATH, directory);
+    const mounts = await readFile("/proc/self/mountinfo", "utf8");
+    assert(mounts.split("\n").some((line) => line.split(" ")[4] === directory));
+  }
   const rpc = new JsonRpcProvider(env.SEPOLIA_RPC_URL!, undefined, {
     cacheTimeout: -1,
     batchMaxCount: 1,
@@ -83,10 +163,67 @@ async function start() {
   const signer = new Wallet(env.SESSION_SPONSOR_KEY!, rpc);
   assert(signer.address !== playerAddress);
   const ledgerIdentity = address + "@" + signer.address + "@" + playerAddress;
+  if (
+    railway &&
+    preflight &&
+    (await readdir(directory)).every((f) => f === "lost+found")
+  ) {
+    const file = await open(join(directory, "identity"), "wx", 0o600);
+    try {
+      await file.writeFile(ledgerIdentity);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    const marker = await open(join(directory, "pilot-id"), "wx", 0o600);
+    try {
+      await marker.writeFile(randomUUID());
+      await marker.sync();
+    } finally {
+      await marker.close();
+    }
+    const dir = await open(directory, "r");
+    try {
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+  }
   assert.equal(
     (await readFile(join(directory, "identity"), "utf8")).trim().toLowerCase(),
     ledgerIdentity.toLowerCase(),
   );
+  const volumeId = railway
+    ? await readFile(join(directory, "pilot-id"), "utf8")
+    : "local";
+  if (railway) assert(/^[0-9a-f-]{36}$/.test(volumeId));
+  const serve = (submit?: (body: string) => Promise<string>) => {
+    const server = relayServer(
+      origin,
+      address,
+      signer.address,
+      volumeId,
+      submit,
+    );
+    if (railway) server.listen(Number(env.PORT), "0.0.0.0");
+    else server.listen(8787, "127.0.0.1");
+  };
+  if (preflight) {
+    assert.equal(signer.address, getAddress(env.SESSION_SPONSOR_ADDRESS!));
+    assert.equal(await rpc.send("eth_chainId", []), "0xaa36a7");
+    assert.equal(await rpc.getCode(signer.address), "0x");
+    assert(
+      (await rpc.getBalance(signer.address)) >=
+        5n * limits.gasLimit * limits.maxFeePerGas,
+    );
+    assert.equal(await rpc.getCode(address), "0x");
+    assert.equal(
+      await signer.getNonce("latest"),
+      await signer.getNonce("pending"),
+    );
+    serve();
+    return;
+  }
   const artifact = JSON.parse(
     await readFile(
       join(
@@ -190,52 +327,7 @@ async function start() {
     await rpc.broadcastTransaction(raw);
     return hash;
   }
-  let busy = false;
-  createServer(async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (req.headers.origin !== origin || req.url !== "/session") {
-      res.writeHead(403).end();
-      return;
-    }
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-    if (req.method === "OPTIONS") {
-      res.setHeader("Access-Control-Allow-Methods", "POST");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-      res.writeHead(204).end();
-      return;
-    }
-    if (!allow(Date.now())) {
-      res.writeHead(429).end();
-      return;
-    }
-    if (
-      busy ||
-      req.method !== "POST" ||
-      req.headers["content-type"] !== "application/json"
-    ) {
-      res.writeHead(403).end();
-      return;
-    }
-    busy = true;
-    try {
-      let body = "";
-      req.setTimeout(5000, () => req.destroy());
-      for await (const chunk of req) {
-        body += chunk;
-        assert(body.length <= 20000);
-      }
-      req.setTimeout(0);
-      const hash = await submit(body);
-      res
-        .writeHead(200, { "Content-Type": "application/json" })
-        .end(JSON.stringify({ hash }));
-    } catch {
-      res.writeHead(409).end();
-    } finally {
-      busy = false;
-    }
-  }).listen(8787, "127.0.0.1");
+  serve(submit);
 }
 if (require.main === module)
   void start().catch(() => {
