@@ -1,8 +1,10 @@
-import { bounded, verifiedClient, verifyRuntime } from "./engine.mts";
+import { pilot, sessionKey, sessionAbi, submitStep } from "./session.mts";
+import { contract, bounded, verifiedClient, verifyRuntime } from "./engine.mts";
 import { selectWallet } from "./connect";
 import { ConnectionError, type Choice } from "./wallet.mts";
 import {
   custom,
+  decodeFunctionData,
   createWalletClient,
   parseAbi,
   toHex,
@@ -13,7 +15,7 @@ import {
 } from "viem";
 import { sepolia } from "viem/chains";
 import { journal, reconcile } from "./journal.mts";
-import abi from "./ConfidentialRelicEngine.abi.json";
+
 import meta from "./sepolia.json";
 import {
   fresh,
@@ -49,7 +51,7 @@ function load() {
     throw e;
   }));
 }
-const address = getAddress(meta.address);
+const { address, abi } = contract;
 const aclAbi = parseAbi([
   "function persistAllowed(bytes32,address) view returns (bool)",
   "function isAllowedForDecryption(bytes32) view returns (bool)",
@@ -78,9 +80,11 @@ export async function open(
     chain: sepolia,
     transport: custom(provider, { retryCount: 0 }),
   });
+  let grantKey: ReturnType<typeof sessionKey> | undefined;
   let active = true;
   function invalidate() {
     if (!active) return;
+    grantKey = undefined;
     active = false;
     reset();
   }
@@ -94,6 +98,7 @@ export async function open(
   provider.on("accountsChanged", accountsChanged);
   provider.on("chainChanged", chainChanged);
   async function disconnect() {
+    grantKey = undefined;
     active = false;
     provider.removeListener("disconnect", invalidate);
     provider.removeListener("accountsChanged", accountsChanged);
@@ -250,7 +255,7 @@ export async function open(
         blockNumber,
       }) as Promise<Hex[]>;
     async function receipt(hash: Hex) {
-      notify("Awaiting two confirmations");
+      notify(pilot ? "Confirming your trail" : "Awaiting two confirmations");
       const r = await rpc.waitForTransactionReceipt({
         hash,
         confirmations: 2,
@@ -264,21 +269,39 @@ export async function open(
       );
       if (
         r.status !== "success" ||
-        r.from.toLowerCase() !== account.toLowerCase() ||
+        (r.from.toLowerCase() !== account.toLowerCase() &&
+          r.from.toLowerCase() !== pilot?.sponsor.toLowerCase()) ||
         r.to?.toLowerCase() !== address.toLowerCase()
       ) {
         ledger.release(r.transactionHash);
         throw Error();
       }
+      if (pilot && r.from.toLowerCase() === pilot.sponsor.toLowerCase()) {
+        const tx = await rpc.getTransaction({ hash: r.transactionHash });
+        const call = decodeFunctionData({ abi: sessionAbi, data: tx.input });
+        if (
+          call.functionName !== "play" ||
+          getAddress(call.args[0]) !== account
+        ) {
+          ledger.release(r.transactionHash);
+          throw new ConnectionError(
+            "Sponsor receipt mismatch. Refresh the trail.",
+          );
+        }
+      }
       return r;
     }
     async function read(previous?: Profile): Promise<Profile> {
       await verify();
-      notify("Reading confirmed player state");
+      notify(pilot ? "Checking your trail" : "Reading confirmed player state");
       const pending = ledger.pending();
       const confirmed = pending ? await receipt(pending) : null;
       const block = confirmed?.blockNumber ?? (await rpc.getBlockNumber()) - 1n;
-      const state = reconcile(await status(block), await status(), previous);
+      const state = reconcile(
+        await status(block),
+        await status(),
+        pilot && previous?.room === 0 ? { ...previous, room: 1 } : previous,
+      );
       const { nonce, runs, room } = state;
       if (!room) {
         check(!pending);
@@ -304,7 +327,7 @@ export async function open(
           !b ||
           !matches({ room: 5, nonce: nonce - 1n, runs }, await status(b))
         ) {
-          let lo = BigInt(meta.blockNumber),
+          let lo = BigInt(pilot?.blockNumber ?? meta.blockNumber),
             hi = block;
           while (hi - lo > 1n) {
             const mid = (lo + hi) / 2n;
@@ -324,8 +347,16 @@ export async function open(
       ledger.release(confirmed?.transactionHash ?? null);
       return p;
     }
-    async function act(p: Profile, c?: number) {
-      const args: unknown[] = input(p, c);
+    async function act(
+      p: Profile,
+      c?: number,
+      control?: "resume" | "revoke" | "manual",
+    ) {
+      let args: unknown[] = control && control !== "manual" ? [] : input(p, c);
+      let handle: Hex = zeroHash,
+        proof: Hex = "0x";
+      if (control) check(pilot && p.room >= 2 && p.room <= 6);
+
       check(!ledger.pending() && matches(p, await status()));
       if (c !== undefined) {
         notify("Encrypting your choice");
@@ -333,9 +364,67 @@ export async function open(
           .createEncryptedInput(address, account)
           .add8(c)
           .encrypt();
-        args.push(toHex(data.handles[0]), toHex(data.inputProof));
+        handle = toHex(data.handles[0]);
+        proof = toHex(data.inputProof);
+        args.push(handle, proof);
       }
-      const call = { ...game, functionName: actions[p.room], args };
+      let functionName: string = actions[p.room];
+      if (pilot) {
+        if (p.room < 2 || control === "resume") {
+          const entering = p.room < 2;
+          notify("Establishing confidential session");
+          grantKey = sessionKey(address, account, p.runs + Number(entering));
+          functionName = entering ? "enter" : "resume";
+          args = [p.nonce, grantKey.address];
+        } else if (control === "revoke") {
+          functionName = "revoke";
+          args = [];
+        } else if (control === "manual") {
+          functionName = "manual";
+          args = [p.nonce, handle, proof];
+        } else if (p.room === 7) notify("Finalizing extraction");
+        else {
+          if (!grantKey)
+            throw new ConnectionError(
+              "Session key unavailable. Pause to renew or take a manual step.",
+            );
+          notify(
+            p.room === 3
+              ? "Facing the guardian"
+              : p.room === 6
+                ? "Searching shrine"
+                : p.room === 2
+                  ? "Crossing the thorns"
+                  : "Scanner processing",
+          );
+          await verify();
+          const grant = await rpc.readContract({
+            address,
+            abi: sessionAbi,
+            functionName: "sessions",
+            args: [account],
+          });
+          const step = await grantKey.step(
+            p,
+            grant,
+            (await rpc.getBlock()).timestamp,
+            handle,
+            proof,
+          );
+          check(
+            matches(p, await status()) &&
+              !ledger.pending() &&
+              active &&
+              current(),
+          );
+          const hash = await submitStep(pilot.endpoint, step);
+          ledger.record(hash);
+          const result = await read(p);
+          if (result.room === 7) grantKey = undefined;
+          return result;
+        }
+      }
+      const call = { ...game, functionName, args };
       notify("Checking fees and route");
       await verify();
       const gas = ((await rpc.estimateContractGas(call)) * 12n + 9n) / 10n;
@@ -355,11 +444,13 @@ export async function open(
         maxPriorityFeePerGas,
       });
       ledger.record(hash);
-      return read(p);
+      if (control === "revoke" || control === "manual") grantKey = undefined;
+      return read(control && control !== "manual" ? undefined : p);
     }
     return {
       account,
-      act: (p: Profile, c?: number) => ledger.guard(p, status, () => act(p, c)),
+      act: (p: Profile, c?: number, control?: "resume" | "revoke" | "manual") =>
+        ledger.guard(p, status, () => act(p, c, control)),
       read,
     };
   }

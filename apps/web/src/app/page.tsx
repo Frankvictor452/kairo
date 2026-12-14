@@ -1,4 +1,5 @@
 "use client";
+import { pilot } from "../chain/pilot.mts";
 import { presets, type Graphics } from "../game/graphics.mts";
 import dynamic from "next/dynamic";
 import {
@@ -70,6 +71,7 @@ type Session = Awaited<ReturnType<typeof open>>;
 export default function Home() {
   const [quality, qualityTo] = useState<Graphics>("Auto"),
     [effects, toggle] = useState(true);
+  const [manual, manualMode] = useState(false);
   const [uri, pair] = useState("");
   const [blocked, block] = useState(false);
   const [verified, setVerified] = useState(false),
@@ -197,7 +199,8 @@ export default function Home() {
     location.reload();
   }
   async function run(
-    kind: "connect" | "restore" | "read" | "action" | "retry",
+    kind:
+      "connect" | "restore" | "read" | "action" | "retry" | "resume" | "revoke",
     choice?: number,
     source: Choice = "injected",
   ) {
@@ -238,9 +241,17 @@ export default function Home() {
         throw new ConnectionError("Retry engine verification.");
       const q = client
         ? kind === "action"
-          ? await client.act(p, choice)
-          : await client.read()
+          ? await client.act(
+              p,
+              choice,
+              manual && r >= 2 && r <= 6 ? "manual" : undefined,
+            )
+          : kind === "resume" || kind === "revoke"
+            ? await client.act(p, undefined, kind)
+            : await client.read()
         : practice(p, choice);
+      if (kind === "resume" || q.room === 7 || q.room < 2) manualMode(false);
+      if (kind === "revoke") manualMode(true);
       if (q.room !== r) setNear(false);
       set(q);
       markLoaded(true);
@@ -505,8 +516,9 @@ export default function Home() {
             {panel === "Choose your path" && (
               <>
                 <p>
-                  Live adventure uses eight Sepolia transactions and a private
-                  read signature. You approve each write and pay test ETH gas.
+                  {pilot
+                    ? "Session pilot • Approve entry and extraction. Sign one private read. Five sponsored steps expire after 30 minutes. Separate tutorial progress."
+                    : "Live adventure uses eight Sepolia transactions and a private read signature. You approve each write and pay test ETH gas."}
                 </p>
                 <button className="gold" onClick={() => show("Wallet")}>
                   Connect wallet
@@ -536,7 +548,13 @@ export default function Home() {
                 </p>
                 {r === 6 && <Clues p={p} />}
                 {account && (
-                  <small>Sepolia · wallet approval and gas required</small>
+                  <small>
+                    {!pilot || r === 7 || manual
+                      ? "Sepolia · wallet approval and gas required"
+                      : r < 2
+                        ? "Entry starts a 30-minute key for trap, guardian, two scans and shrine only. No transfers. Revoke in Pause. One private read signature."
+                        : "Sponsored step · Pause to renew or revoke"}
+                  </small>
                 )}
                 {[2, 3, 6].includes(r) ? (
                   <div className="choices">
@@ -550,7 +568,9 @@ export default function Home() {
                   </div>
                 ) : (
                   <button className="gold" onClick={() => void run("action")}>
-                    {steps[r]}
+                    {pilot && account && r < 2
+                      ? "Authorize tutorial"
+                      : steps[r]}
                   </button>
                 )}
               </>
@@ -645,6 +665,24 @@ export default function Home() {
                 <button onClick={() => show("Settings")}>Settings</button>
               </>
             )}
+            {pilot &&
+              account &&
+              panel === "Pause" &&
+              r >= 2 &&
+              r <= 6 &&
+              !blocked && (
+                <>
+                  <button onClick={() => void run("resume")}>
+                    Renew 30 min · pay gas
+                  </button>
+                  <button onClick={() => void run("revoke")}>
+                    Revoke session · pay gas
+                  </button>
+                  <button onClick={() => manualMode(!manual)}>
+                    {manual ? "Use sponsor" : "Pay each step yourself"}
+                  </button>
+                </>
+              )}
             {account && ["Pause", "Trail interrupted"].includes(panel) && (
               <button onClick={() => void run(blocked ? "retry" : "read")}>
                 {blocked ? "Retry verification" : "Refresh from Sepolia"}
