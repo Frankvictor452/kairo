@@ -1,0 +1,28 @@
+[Unit]
+Description=KAIRO restricted Sepolia pilot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kairo
+Group=kairo
+WorkingDirectory=/opt/kairo/chain
+EnvironmentFile=/etc/kairo/session.env
+Environment=SESSION_LEDGER=/var/lib/kairo-session
+StateDirectory=kairo-session
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node /opt/kairo/node_modules/ts-node/dist/bin.js scripts/sessionRelay.ts
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

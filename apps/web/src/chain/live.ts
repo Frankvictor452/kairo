@@ -1,4 +1,10 @@
-import { pilot, sessionKey, sessionAbi, submitStep } from "./session.mts";
+import {
+  pilotFees,
+  pilot,
+  sessionKey,
+  sessionAbi,
+  submitStep,
+} from "./session.mts";
 import { contract, bounded, verifiedClient, verifyRuntime } from "./engine.mts";
 import { selectWallet } from "./connect";
 import { ConnectionError, type Choice } from "./wallet.mts";
@@ -428,15 +434,24 @@ export async function open(
       notify("Checking fees and route");
       await verify();
       const gas = ((await rpc.estimateContractGas(call)) * 12n + 9n) / 10n;
-      const { maxFeePerGas, maxPriorityFeePerGas } =
-        await rpc.estimateFeesPerGas();
+      const { maxFeePerGas, maxPriorityFeePerGas } = pilot
+        ? pilotFees(
+            gas,
+            (await rpc.getBlock()).baseFeePerGas,
+            await rpc.estimateMaxPriorityFeePerGas(),
+          )
+        : await rpc.estimateFeesPerGas();
       check(
         gas * maxFeePerGas <= (await rpc.getBalance({ address: account })) &&
           matches(p, await status()) &&
           !ledger.pending() &&
           active,
       );
-      notify("Approve in your wallet");
+      notify(
+        pilot
+          ? "Check wallet maximum · 0.0001 ETH per request"
+          : "Approve in your wallet",
+      );
       const hash = await wallet.writeContract({
         ...call,
         gas,
