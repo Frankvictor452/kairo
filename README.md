@@ -35,3 +35,5 @@ Open http://localhost:3000 in landscape. No environment variables or wallet requ
 MIT for repository code. Dependencies and fonts retain their own licenses.
 
 WalletConnect integration · Portions © 2025 Reown, Inc. All Rights Reserved. See the [WalletConnect Community License](apps/web/public/walletconnect-license.txt).
+
+[Phase 7E session pilot](docs/SESSIONS.md) is disabled pending separate deployment approval and live verification.

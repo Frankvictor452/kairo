@@ -1,7 +1,15 @@
-import { createPublicClient, http, getAddress, keccak256 } from "viem";
+import {
+  type Abi,
+  type Address,
+  createPublicClient,
+  http,
+  getAddress,
+  keccak256,
+} from "viem";
 import { sepolia } from "viem/chains";
 import abi from "./ConfidentialRelicEngine.abi.json" with { type: "json" };
 import meta from "./sepolia.json" with { type: "json" };
+import { pilot, sessionAbi } from "./session.mts";
 import { ConnectionError } from "./wallet.mts";
 
 export async function bounded<T>(
@@ -33,17 +41,30 @@ function client(url: string) {
   });
 }
 class IdentityError extends ConnectionError {}
-const contract = { address: getAddress(meta.address), abi };
+export const contract: { address: Address; abi: Abi } = pilot
+  ? { address: getAddress(pilot.address), abi: sessionAbi }
+  : { address: getAddress(meta.address), abi: abi as Abi };
 export async function verifyRuntime(rpc: ReturnType<typeof client>) {
   if ((await rpc.getChainId()) !== meta.chainId)
     throw new IdentityError(
       "The RPC is not on Ethereum Sepolia. Retry verification.",
     );
   const code = await rpc.getCode({ address: contract.address });
-  if (!code || keccak256(code) !== meta.runtimeHash)
+  if (!code || keccak256(code) !== (pilot?.runtimeHash ?? meta.runtimeHash))
     throw new IdentityError(
       "Sepolia engine bytecode mismatch. Gameplay is blocked. Check the deployment.",
     );
+  if (
+    pilot &&
+    getAddress(
+      await rpc.readContract({
+        address: contract.address,
+        abi: sessionAbi,
+        functionName: "sponsor",
+      }),
+    ) !== getAddress(pilot.sponsor)
+  )
+    throw new IdentityError("Unexpected session sponsor.");
   const [protocol, limit] = await Promise.all(
     ["confidentialProtocolId", "LEVEL_LIMIT"].map((functionName) =>
       rpc.readContract({ ...contract, functionName }),
