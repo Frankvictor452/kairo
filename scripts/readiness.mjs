@@ -35,8 +35,27 @@ try {
         ? { width: 740, height: 360 }
         : { width: 980, height: 520 },
     });
+    const reads = [];
+    let offline = true;
     await p.route("**/*", async (r) => {
       const u = new URL(r.request().url());
+      if (
+        ["ethereum-sepolia-rpc.publicnode.com", "sepolia.drpc.org"].includes(
+          u.hostname,
+        )
+      ) {
+        const body = r.request().postDataJSON();
+        reads.push([u.hostname, body.method]);
+        if (offline) return r.abort();
+        return r.fulfill({
+          json: {
+            jsonrpc: "2.0",
+            id: body.id,
+            result: body.method === "eth_chainId" ? "0xaa36a7" : "0x00",
+          },
+          headers: { "access-control-allow-origin": "*" },
+        });
+      }
       if (u.origin !== "https://kairo.test") return r.abort();
       await r.fulfill({
         response: await r.fetch({ url: origin + u.pathname + u.search }),
@@ -100,14 +119,30 @@ try {
     }));
     console.log({ mobile, calls, switched });
     assert.equal(Number(switched), 11155111);
-    assert(calls.includes("eth_getCode"));
+    assert(!calls.includes("eth_getCode"));
+    assert.equal(new Set(reads.map(([host]) => host)).size, 2);
+    assert.match(await p.locator("nav").innerText(), /0x1111…1111/);
+    await p.getByText(/Sepolia RPCs did not respond/).waitFor();
+    offline = false;
+    await p.getByText("Retry verification").click();
+    await p.getByText(/bytecode mismatch/).waitFor();
+    assert.equal(
+      await p.evaluate(
+        () => window.calls.filter((x) => x === "eth_requestAccounts").length,
+      ),
+      2,
+    );
+    assert.equal(
+      reads.filter(([, method]) => method === "eth_getCode").length,
+      1,
+    );
     assert(!calls.some((x) => /send|sign/i.test(x)));
     await p.evaluate(() => localStorage.setItem("kairo.wallet.v1", "injected"));
     await p.reload();
-    await p.getByText("Wallet expired", { exact: true }).waitFor();
+    await p.getByText(/bytecode mismatch/).waitFor();
     const resumed = await p.evaluate(() => window.calls);
     assert(
-      resumed.includes("eth_getCode") &&
+      resumed.includes("eth_accounts") &&
         !resumed.includes("eth_requestAccounts"),
     );
     console.log("Restored provider rechecked and rejected mismatched runtime");

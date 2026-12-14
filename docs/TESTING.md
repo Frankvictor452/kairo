@@ -42,3 +42,9 @@ With the same production server run `CHROMIUM=/usr/bin/chromium node scripts/rea
 The Phase 7C tests cover the injected path, simulated rejections, Sepolia selection, restore without another account request, invalid runtime rejection, required remote methods, stale sessions and Viem signing request routing to a rejecting offline provider. The pairing panel was separately rendered with a synthetic, non-pairable URI in Chromium. QR decoding and launch link round trips passed at 1280×720, 740×360 and 667×375. These checks do not evaluate a live relay.
 
 For the release gate use the production HTTPS origin with the Reown ID configured. Test Android Chrome and iOS Safari with installed MetaMask and Trust Wallet, a desktop WalletConnect scan and a browser extension. Check cancel, reject, approve, switching applications, session expiry, reload, disconnect and reconnect. Confirm the app remains cross-origin isolated, and verify a private read with an authorized player. Keep live QR codes, launch links and plaintext out of the evidence. Obtain separate approval before testing a write.
+
+## Post-connection verification
+
+On playkairo.vercel.app at the PR 13 baseline, holding the injected provider's eth_getCode request left the menu on Connect wallet after eth_accounts returned. With a test account interface and real read-only Sepolia responses the address appeared only after SDK startup. The physical MetaMask request that delayed the original Android session is unknown.
+
+The browser readiness test exercises desktop and mobile transport failure, retry without a new authorization, invalid runtime rejection and reload. These are negative fixtures. For a live read-only check, verify the chain ID, runtime hash, protocol ID and level limit independently. Never accept placeholder code as a successful network check. Repeat the app switch on physical Android and check that the address appears during verification. No transaction is required.

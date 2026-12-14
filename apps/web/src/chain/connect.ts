@@ -1,5 +1,5 @@
 import { createConfig, http, injected } from "wagmi";
-import { connect, disconnect, reconnect } from "wagmi/actions";
+import { connect, disconnect, reconnect, getConnection } from "wagmi/actions";
 import { sepolia } from "viem/chains";
 import { getAddress, type EIP1193Provider } from "viem";
 import type UniversalProvider from "@walletconnect/universal-provider";
@@ -10,6 +10,10 @@ let remote: Promise<UniversalProvider> | undefined;
 async function initialize() {
   const { default: Provider } =
     await import("@walletconnect/universal-provider");
+  const appUrl =
+    location.origin === "https://playkairo.vercel.app"
+      ? location.origin + "/"
+      : home;
   return Provider.init({
     projectId,
     logger: "silent",
@@ -18,8 +22,8 @@ async function initialize() {
     metadata: {
       name: "KAIRO",
       description: "500 stolen relics. One promise.",
-      url: home,
-      icons: [home + "icon.svg"],
+      url: appUrl,
+      icons: [appUrl + "icon.svg"],
     },
   });
 }
@@ -70,5 +74,16 @@ export async function selectWallet(
       if (wc?.session) await wc.disconnect();
     }
   }
-  return { provider, account: getAddress(session.accounts[0]), end };
+  const account = getAddress(session.accounts[0]);
+  function current() {
+    const state = getConnection(config);
+    return (
+      state.isConnected &&
+      state.connector?.uid === connector.uid &&
+      state.address === account
+    );
+  }
+  if (!current())
+    throw new ConnectionError("Wagmi account changed. Reconnect your wallet.");
+  return { provider, account, end, current };
 }

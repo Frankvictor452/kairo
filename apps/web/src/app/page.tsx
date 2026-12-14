@@ -66,11 +66,14 @@ function Clues({ p }: { p: Profile }) {
     </>
   );
 }
+type Session = Awaited<ReturnType<typeof open>>;
 export default function Home() {
   const [quality, qualityTo] = useState<Graphics>("Auto"),
     [effects, toggle] = useState(true);
   const [uri, pair] = useState("");
   const [blocked, block] = useState(false);
+  const [verified, setVerified] = useState(false),
+    [profileLoaded, markLoaded] = useState(false);
   const [intro, setIntro] = useState(true),
     [mode, setMode] = useState(""),
     [p, set] = useState(fresh),
@@ -81,8 +84,10 @@ export default function Home() {
     [sound, audio] = useState(0.45),
     [lost, loss] = useState(false);
   const panel = ui((s) => s.panel),
-    live = useRef<Awaited<ReturnType<typeof open>> | null>(null),
-    lock = useRef(false);
+    session = useRef<Session | null>(null),
+    live = useRef<Awaited<ReturnType<Session["initialize"]>> | null>(null),
+    lock = useRef(false),
+    resumeId = useRef(0);
   const motion = useRef({ x: 0, y: 0, keys: new Set<string>() });
   const menu = !mode,
     r = p.room,
@@ -138,13 +143,40 @@ export default function Home() {
     };
   }, [motion, clear, menu]);
   const restoreWallet = useEffectEvent(() => {
+    const attempt = ++resumeId.current;
     const choice = savedChoice(localStorage.getItem(preference));
-    if (choice && !live.current && !lock.current)
+    if (lock.current || document.hidden) return;
+    if (choice && !session.current && menu)
       void run("restore", undefined, choice);
+    else if (session.current) {
+      const active = session.current;
+      void active.checkWallet().catch(() => {
+        if (
+          attempt !== resumeId.current ||
+          active !== session.current ||
+          lock.current ||
+          document.hidden
+        )
+          return;
+        block(true);
+        setVerified(false);
+        fail(
+          "Wallet session interrupted. Check your account and Sepolia network, then retry.",
+        );
+        show("Trail interrupted");
+      });
+    }
   });
   useEffect(() => {
     const t = setTimeout(restoreWallet, 0);
-    return () => clearTimeout(t);
+    const resume = () => restoreWallet();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
+    };
   }, []);
   function forget() {
     localStorage.removeItem(preference);
@@ -156,7 +188,7 @@ export default function Home() {
     show();
     wait("Disconnecting");
     try {
-      await live.current?.disconnect();
+      await session.current?.disconnect();
     } finally {
       forget();
     }
@@ -165,18 +197,19 @@ export default function Home() {
     location.reload();
   }
   async function run(
-    kind: "connect" | "restore" | "read" | "action",
+    kind: "connect" | "restore" | "read" | "action" | "retry",
     choice?: number,
     source: Choice = "injected",
   ) {
     if (lock.current || (kind === "action" && blocked)) return;
     lock.current = true;
+    resumeId.current++;
     clear();
     show();
     fail("");
     wait("Reading trail");
     try {
-      if ((kind === "connect" || kind === "restore") && !live.current) {
+      if ((kind === "connect" || kind === "restore") && !session.current) {
         wait(
           kind === "restore"
             ? "Restoring wallet"
@@ -185,16 +218,24 @@ export default function Home() {
               : "Approve browser wallet",
         );
         localStorage.setItem(preference, source);
-        live.current = await (
+        session.current = await (
           await import("../chain/live")
         ).open(wait, forget, source, kind === "restore", pair);
-        identify(live.current.account);
+        identify(session.current.account);
+        block(true);
+      }
+      if (session.current && (!live.current || kind === "retry")) {
+        setVerified(false);
+        live.current = await session.current.initialize();
+        setVerified(true);
         if (kind === "restore") {
-          block(true);
+          block(false);
           return;
         }
       }
       const client = live.current;
+      if (session.current && !client)
+        throw new ConnectionError("Retry engine verification.");
       const q = client
         ? kind === "action"
           ? await client.act(p, choice)
@@ -202,8 +243,10 @@ export default function Home() {
         : practice(p, choice);
       if (q.room !== r) setNear(false);
       set(q);
+      markLoaded(true);
       block(false);
-      if (kind !== "connect") setMode(client ? "Sepolia" : "Practice");
+      if (kind !== "connect" && kind !== "retry")
+        setMode(client ? "Sepolia" : "Practice");
       tone([250, 330, 392, 104, 620, 824, 987, 523][r]);
       if (q.cargo || q.recovered) {
         tone(659, 0.42, 0.15);
@@ -213,8 +256,10 @@ export default function Home() {
       else if (q.room === 7) show("Satchel");
       else if (kind === "action" && [4, 5].includes(r)) show("Signal");
     } catch (e) {
-      if (live.current) block(true);
-      else {
+      if (session.current) {
+        block(true);
+        setVerified(false);
+      } else {
         localStorage.removeItem(preference);
         if (kind === "restore") {
           show("Wallet expired");
@@ -226,7 +271,7 @@ export default function Home() {
           ? e.message
           : rejected(e)
             ? "Wallet request declined. Refresh before continuing."
-            : live.current
+            : session.current
               ? "Could not verify this step. Check Sepolia, archive access and wallet activity. Refresh before continuing."
               : source === "remote"
                 ? "WalletConnect failed. Check the network, approve Sepolia and try again."
@@ -242,7 +287,7 @@ export default function Home() {
     clear();
     show();
     setNear(false);
-    if (live.current) void run("read");
+    if (session.current) void run(blocked ? "retry" : "read");
     else {
       set(fresh);
       setMode("Practice");
@@ -298,13 +343,22 @@ export default function Home() {
             <nav>
               <button
                 className="gold"
+                disabled={!!busy}
                 onClick={() => (account ? start() : show("Choose your path"))}
               >
-                {account ? "Continue adventure" : "Play adventure"}　 →
+                {account
+                  ? blocked
+                    ? "Verify adventure"
+                    : "Continue adventure"
+                  : "Play adventure"}
+                　 →
               </button>
               <button onClick={() => show("Wallet")}>
                 {account
-                  ? account.slice(0, 6) + "…" + account.slice(-4) + " · Sepolia"
+                  ? account.slice(0, 6) +
+                    "…" +
+                    account.slice(-4) +
+                    (verified ? " · Sepolia" : " · Connected")
                   : "Connect wallet"}
               </button>
               <div>
@@ -379,7 +433,7 @@ export default function Home() {
                 disabled={!near && !done && !blocked}
                 onClick={
                   blocked
-                    ? () => void run("read")
+                    ? () => void run("retry")
                     : done
                       ? () => show("Homecoming")
                       : action
@@ -427,7 +481,7 @@ export default function Home() {
               (account ? (
                 <>
                   <p>
-                    Sepolia · {account.slice(0, 8)}…{account.slice(-6)}
+                    Wallet · {account.slice(0, 8)}…{account.slice(-6)}
                   </p>
                   <button onClick={() => void disconnect()}>
                     Disconnect wallet
@@ -520,8 +574,10 @@ export default function Home() {
             )}
             {panel === "Campaign" && (
               <p>
-                {!blocked && (account || mode) ? p.recovered : "—"} / 500
-                relics　·　01 Sunken Pass
+                {profileLoaded && !blocked && (account || mode)
+                  ? p.recovered
+                  : "—"}{" "}
+                / 500 relics　·　01 Sunken Pass
                 <br />
                 02 – 500　 Locked · upcoming
               </p>
@@ -590,8 +646,8 @@ export default function Home() {
               </>
             )}
             {account && ["Pause", "Trail interrupted"].includes(panel) && (
-              <button onClick={() => void run("read")}>
-                Refresh from Sepolia
+              <button onClick={() => void run(blocked ? "retry" : "read")}>
+                {blocked ? "Retry verification" : "Refresh from Sepolia"}
               </button>
             )}
             {!menu && ["Pause", "Homecoming"].includes(panel) && (
