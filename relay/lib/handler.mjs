@@ -96,6 +96,12 @@ export function handler(
         });
       }
       if (route === "admin") {
+        if (req.body?.action === "recover-prepared") {
+          assert(
+            c.active && (await db("rate")) === true && (await chain.verify()),
+          );
+          return send(200, { hash: await storage.recover(req.body.hash) });
+        }
         assert(req.body?.action === "reconcile");
         const deployed = await chain.verify();
         const rows = await storage.reconcile();

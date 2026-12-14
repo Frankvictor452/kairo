@@ -159,5 +159,14 @@ export function ledger(config, db, chain) {
     assert.equal(await chain.broadcast(raw), row.hash);
     return row.hash;
   }
-  return { submit, reconcile, read };
+  // Restore only an unsent envelope. A claimed hash is never eligible again.
+  async function recover(hash) {
+    const row = (await read()).find((r) => r.hash === hash);
+    assert(row?.state === "prepared");
+    const tx = Transaction.from(open(row, key, identity));
+    const step = chain.decode(tx.data);
+    assert(step.slot === row.slot && step.intent === row.intent);
+    return submit(step);
+  }
+  return { submit, recover, reconcile, read };
 }

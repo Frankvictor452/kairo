@@ -2,7 +2,7 @@ import { Wallet, keccak256, toUtf8Bytes } from "ethers";
 import { randomBytes } from "node:crypto";
 import { digest } from "../lib/ledger.mjs";
 
-export function fixture() {
+export function fixture(gasLimit = 1900000n) {
   const wallet = Wallet.createRandom();
   const config = {
     sponsor: wallet.address,
@@ -27,7 +27,7 @@ export function fixture() {
         nonce,
         chainId: 11155111,
         type: 2,
-        gasLimit: 1900000n,
+        gasLimit,
         maxFeePerGas: 100000000n,
         maxPriorityFeePerGas: 1000000n,
       }),

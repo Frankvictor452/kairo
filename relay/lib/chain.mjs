@@ -187,6 +187,24 @@ export function sepolia(config, request = fetch) {
   }
   return {
     verify,
+    decode(data) {
+      const [owner, nonce, handle, proof, v, r, s] = abi.decodeFunctionData(
+        "play",
+        data,
+      );
+      return parseStep(
+        {
+          player: owner,
+          nonce: Number(nonce),
+          handle,
+          proof,
+          v: Number(v),
+          r,
+          s,
+        },
+        player,
+      );
+    },
     funds,
     validate,
     receipt,
